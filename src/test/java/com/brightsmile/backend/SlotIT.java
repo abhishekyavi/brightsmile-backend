@@ -59,6 +59,17 @@ class SlotIT extends IntegrationTestBase {
             admin.update("UPDATE clinic_hours SET closes_at = TIME '20:00' WHERE clinic_id = " + clinic + " AND weekday = ?", weekday);
         }
 
+        // Touching rows (09:00-13:00 and 13:00-20:00) are one continuous day: a root canal may span 13:00.
+        admin.update("UPDATE clinic_hours SET closes_at = TIME '13:00' WHERE clinic_id = " + clinic + " AND weekday = ?", weekday);
+        admin.update("INSERT INTO clinic_hours (clinic_id, weekday, opens_at, closes_at) VALUES (" + clinic + ", ?, TIME '13:00', TIME '20:00')",
+                weekday);
+        try {
+            assertThat(slotStarts(slots(date, ROOT_CANAL).body())).contains(at(date, 12, 0)).hasSize(20);
+        } finally {
+            admin.update("DELETE FROM clinic_hours WHERE clinic_id = " + clinic + " AND weekday = ? AND opens_at = TIME '13:00'", weekday);
+            admin.update("UPDATE clinic_hours SET closes_at = TIME '20:00' WHERE clinic_id = " + clinic + " AND weekday = ?", weekday);
+        }
+
         admin.update("UPDATE chairs SET is_active = false WHERE id = '33333333-3333-3333-3333-333333333331'");
         try {
             assertThat(slots(date, CONSULTATION).body().get("totalAvailable").asInt()).isZero();

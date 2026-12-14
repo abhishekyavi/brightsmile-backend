@@ -178,12 +178,27 @@ public class SlotService {
                 .list();
     }
 
+    /** Opening windows for the weekday, with touching or overlapping rows merged into one window. */
     private List<OpenHours> openHours(int weekday) {
-        return jdbc.sql("SELECT clinic_id, opens_at, closes_at FROM clinic_hours WHERE weekday = :weekday")
+        List<OpenHours> rows = jdbc.sql("""
+                SELECT clinic_id, opens_at, closes_at FROM clinic_hours WHERE weekday = :weekday
+                ORDER BY clinic_id, opens_at
+                """)
                 .param("weekday", weekday)
                 .query((rs, n) -> new OpenHours(rs.getObject("clinic_id", UUID.class),
                         rs.getObject("opens_at", LocalTime.class), rs.getObject("closes_at", LocalTime.class)))
                 .list();
+        List<OpenHours> merged = new ArrayList<>();
+        for (OpenHours row : rows) {
+            OpenHours last = merged.isEmpty() ? null : merged.getLast();
+            if (last != null && last.clinicId().equals(row.clinicId()) && !row.opensAt().isAfter(last.closesAt())) {
+                LocalTime closes = row.closesAt().isAfter(last.closesAt()) ? row.closesAt() : last.closesAt();
+                merged.set(merged.size() - 1, new OpenHours(last.clinicId(), last.opensAt(), closes));
+            } else {
+                merged.add(row);
+            }
+        }
+        return merged;
     }
 
     private List<Busy> busy(ZonedDateTime dayStart, ZonedDateTime dayEnd) {
