@@ -1,0 +1,69 @@
+-- Fictional demo clinic for local development and Postman testing. No real people or data.
+-- Repeatable and idempotent: re-running never duplicates rows or resets counters.
+
+INSERT INTO organizations (id, slug, name, branding, timezone, currency)
+VALUES ('11111111-1111-1111-1111-111111111111', 'brightsmile', 'BrightSmile Dental Care',
+        '{"appName": "BrightSmile Dental", "bookingPrefix": "BS", "patientPrefix": "P", "primaryColor": "#2B7DE9"}',
+        'Asia/Kolkata', 'INR')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO clinics (id, organization_id, name, address_line, city, pincode, phone, latitude, longitude)
+VALUES ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111',
+        'BrightSmile Dental Care, Koregaon Park', 'Shop 4, Palm Grove Arcade, Koregaon Park', 'Pune', '411001',
+        '+91 20 4000 1234', 18.536200, 73.893800)
+ON CONFLICT (id) DO NOTHING;
+
+-- Mon-Fri 09:00-20:00, Sat 09:00-14:00, Sunday closed (no row).
+INSERT INTO clinic_hours (id, clinic_id, weekday, opens_at, closes_at)
+SELECT ('66666666-6666-6666-6666-00000000000' || d)::uuid, '22222222-2222-2222-2222-222222222222', d,
+       TIME '09:00', CASE WHEN d = 6 THEN TIME '14:00' ELSE TIME '20:00' END
+FROM generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO chairs (id, clinic_id, name) VALUES
+    ('33333333-3333-3333-3333-333333333331', '22222222-2222-2222-2222-222222222222', 'Chair 1'),
+    ('33333333-3333-3333-3333-333333333332', '22222222-2222-2222-2222-222222222222', 'Chair 2')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO doctors (id, organization_id, display_name, doctor_type, calendar_color, qualifications, specialty,
+                     registration_number, experience_years, bio)
+VALUES ('44444444-4444-4444-4444-444444444441', '11111111-1111-1111-1111-111111111111', 'Dr. Ananya Kulkarni',
+        'owner', '#2B7DE9', 'BDS, MDS (Prosthodontics)', 'Dentist & Prosthodontist', 'MH-DEMO-0001', 12,
+        'Gentle, patient-first dental care with 12 years of experience in restorative and cosmetic dentistry.')
+ON CONFLICT (id) DO NOTHING;
+
+-- Dr. Ananya works on Chair 1: Mon-Fri 09:00-20:00, Sat 09:00-14:00, 30-minute slots.
+INSERT INTO doctor_availability (id, doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+SELECT ('77777777-7777-7777-7777-00000000000' || d)::uuid, '44444444-4444-4444-4444-444444444441',
+       '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333331', d,
+       TIME '09:00', CASE WHEN d = 6 THEN TIME '14:00' ELSE TIME '20:00' END, 30, DATE '2026-01-01'
+FROM generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO services (id, organization_id, code, name, category, description, duration_minutes, price_paise, default_sittings, sort_order) VALUES
+    ('55555555-5555-5555-5555-555555555501', '11111111-1111-1111-1111-111111111111', 'consultation', 'Consultation & Check-up', 'General',
+     'Full oral examination, digital X-ray review and a personalised treatment plan.', 30, 50000, 1, 1),
+    ('55555555-5555-5555-5555-555555555502', '11111111-1111-1111-1111-111111111111', 'cleaning', 'Teeth Cleaning', 'General',
+     'Scaling and polishing to remove plaque and tartar.', 45, 120000, 1, 2),
+    ('55555555-5555-5555-5555-555555555503', '11111111-1111-1111-1111-111111111111', 'whitening', 'Teeth Whitening', 'Cosmetic',
+     'In-clinic whitening for a brighter smile in one visit.', 60, 600000, 1, 3),
+    ('55555555-5555-5555-5555-555555555504', '11111111-1111-1111-1111-111111111111', 'fillings', 'Fillings', 'General',
+     'Tooth-coloured composite fillings for cavities.', 45, 150000, 1, 4),
+    ('55555555-5555-5555-5555-555555555505', '11111111-1111-1111-1111-111111111111', 'root-canal', 'Root Canal Treatment', 'General',
+     'Painless rotary root canal treatment to save an infected tooth.', 90, 500000, 2, 5),
+    ('55555555-5555-5555-5555-555555555506', '11111111-1111-1111-1111-111111111111', 'braces', 'Braces & Clear Aligners', 'Orthodontics',
+     'Orthodontic consultation and adjustments for braces and clear aligners.', 45, 100000, 1, 6),
+    ('55555555-5555-5555-5555-555555555507', '11111111-1111-1111-1111-111111111111', 'implants', 'Dental Implants', 'Surgery',
+     'Implant consultation and planning to replace missing teeth.', 60, 200000, 3, 7),
+    ('55555555-5555-5555-5555-555555555508', '11111111-1111-1111-1111-111111111111', 'crowns', 'Crowns & Bridges', 'Cosmetic',
+     'Natural-looking crowns and bridges to restore damaged or missing teeth.', 60, 450000, 2, 8),
+    ('55555555-5555-5555-5555-555555555509', '11111111-1111-1111-1111-111111111111', 'extraction', 'Tooth Extraction', 'Surgery',
+     'Simple and surgical extractions, including wisdom teeth.', 45, 150000, 1, 9),
+    ('55555555-5555-5555-5555-555555555510', '11111111-1111-1111-1111-111111111111', 'kids', 'Kids'' Dentistry', 'Kids',
+     'Friendly check-ups, fluoride and sealants for children.', 30, 60000, 1, 10)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO code_counters (organization_id, kind, next_value) VALUES
+    ('11111111-1111-1111-1111-111111111111', 'booking', 1001),
+    ('11111111-1111-1111-1111-111111111111', 'patient', 1)
+ON CONFLICT (organization_id, kind) DO NOTHING;
