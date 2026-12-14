@@ -78,6 +78,35 @@ class BookingIT extends IntegrationTestBase {
     }
 
     @Test
+    void samePatientCannotHoldTwoOverlappingBookings() {
+        LocalDate date = nextWeekday();
+        admin.update("""
+                INSERT INTO doctors (id, organization_id, display_name, doctor_type)
+                VALUES ('44444444-4444-4444-4444-444444444449', ?, 'Dr. Test Associate', 'associate')
+                """, ORG);
+        admin.update("""
+                INSERT INTO doctor_availability (doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+                VALUES ('44444444-4444-4444-4444-444444444449', '22222222-2222-2222-2222-222222222222',
+                        '33333333-3333-3333-3333-333333333332', ?, TIME '09:00', TIME '20:00', 30, DATE '2026-01-01')
+                """, date.getDayOfWeek().getValue());
+        try {
+            String token = login("9876500024");
+            UUID patient = registerPatient(token, "Double Booker");
+            assertThat(book(token, patient, CONSULTATION, at(date, 13, 0)).status()).isEqualTo(201);
+            // A second doctor is free at 13:00, but the same patient cannot be in two chairs at once.
+            Resp second = book(token, patient, CONSULTATION, at(date, 13, 0));
+            assertThat(second.status()).isEqualTo(409);
+            assertThat(second.body().get("detail").asString()).contains("already has a booking");
+            assertThat(book(token, registerPatient(token, "Family Member"), CONSULTATION, at(date, 13, 0)).status())
+                    .isEqualTo(201);
+        } finally {
+            admin.update("DELETE FROM appointments WHERE doctor_id = '44444444-4444-4444-4444-444444444449'");
+            admin.update("DELETE FROM doctor_availability WHERE doctor_id = '44444444-4444-4444-4444-444444444449'");
+            admin.update("DELETE FROM doctors WHERE id = '44444444-4444-4444-4444-444444444449'");
+        }
+    }
+
+    @Test
     void concurrentBookingsForTheSameSlotOnlyOneSucceeds() throws Exception {
         LocalDate date = nextWeekday();
         int attempts = 6;

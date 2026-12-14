@@ -167,6 +167,21 @@ public class AppointmentService {
         }
         FreeSlot slot = slotService.findSlot(serviceId, startsAt, doctorId)
                 .orElseThrow(() -> ApiException.conflict(SLOT_TAKEN));
+        // Lock the patient so two parallel requests cannot both pass the overlap check below.
+        jdbc.sql("SELECT id FROM patients WHERE id = :patient FOR UPDATE").param("patient", patientId).query(UUID.class).single();
+        boolean patientBusy = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM appointments
+                    WHERE patient_id = :patient AND status NOT IN ('cancelled', 'no_show')
+                      AND starts_at < :endsAt AND ends_at > :startsAt)
+                """)
+                .param("patient", patientId)
+                .param("startsAt", utc(slot.startsAt().toOffsetDateTime()))
+                .param("endsAt", utc(slot.endsAt().toOffsetDateTime()))
+                .query(Boolean.class)
+                .single();
+        if (patientBusy) {
+            throw ApiException.conflict("This patient already has a booking at that time");
+        }
         TenantContext.Tenant tenant = TenantContext.require();
         String bookingCode = codes.next("booking", tenant.bookingPrefix());
         UUID id;
