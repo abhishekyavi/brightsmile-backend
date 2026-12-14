@@ -41,6 +41,33 @@ class SlotIT extends IntegrationTestBase {
     }
 
     @Test
+    void lunchBreakInClinicHoursAndInactiveChairsAreRespected() {
+        LocalDate date = nextWeekday();
+        int weekday = date.getDayOfWeek().getValue();
+        String clinic = "'22222222-2222-2222-2222-222222222222'";
+        admin.update("UPDATE clinic_hours SET closes_at = TIME '13:00' WHERE clinic_id = " + clinic + " AND weekday = ?", weekday);
+        admin.update("INSERT INTO clinic_hours (clinic_id, weekday, opens_at, closes_at) VALUES (" + clinic + ", ?, TIME '14:00', TIME '20:00')",
+                weekday);
+        try {
+            List<String> starts = slotStarts(slots(date, CONSULTATION).body());
+            assertThat(starts).contains(at(date, 12, 30), at(date, 14, 0))
+                    .doesNotContain(at(date, 13, 0), at(date, 13, 30)).hasSize(20);
+            // A 90-minute root canal cannot start at 12:00 because it would run into the break.
+            assertThat(slotStarts(slots(date, ROOT_CANAL).body())).contains(at(date, 11, 30)).doesNotContain(at(date, 12, 0));
+        } finally {
+            admin.update("DELETE FROM clinic_hours WHERE clinic_id = " + clinic + " AND weekday = ? AND opens_at = TIME '14:00'", weekday);
+            admin.update("UPDATE clinic_hours SET closes_at = TIME '20:00' WHERE clinic_id = " + clinic + " AND weekday = ?", weekday);
+        }
+
+        admin.update("UPDATE chairs SET is_active = false WHERE id = '33333333-3333-3333-3333-333333333331'");
+        try {
+            assertThat(slots(date, CONSULTATION).body().get("totalAvailable").asInt()).isZero();
+        } finally {
+            admin.update("UPDATE chairs SET is_active = true WHERE id = '33333333-3333-3333-3333-333333333331'");
+        }
+    }
+
+    @Test
     void timesAlreadyPastAreHidden() {
         LocalDate date = nextWeekday();
         clock.fixAt(date.atTime(13, 10).atZone(IST).toInstant());

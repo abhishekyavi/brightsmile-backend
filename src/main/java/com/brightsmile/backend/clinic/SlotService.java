@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Works out free appointment start times from doctor_availability, minus live appointments (doctor or chair),
- * doctor leaves, clinic closures, closed weekdays and times already past.
+ * doctor leaves, clinic closures, times outside clinic_hours (including breaks), inactive chairs and times already past.
  */
 @Service
 public class SlotService {
@@ -53,6 +53,13 @@ public class SlotService {
     }
 
     private record ServiceInfo(int durationMinutes, long pricePaise) {
+    }
+
+    private record OpenHours(UUID clinicId, LocalTime opensAt, LocalTime closesAt) {
+        boolean covers(UUID clinic, ZonedDateTime start, ZonedDateTime end) {
+            return clinicId.equals(clinic) && start.toLocalDate().equals(end.toLocalDate())
+                    && !start.toLocalTime().isBefore(opensAt) && !end.toLocalTime().isAfter(closesAt);
+        }
     }
 
     private final JdbcClient jdbc;
@@ -109,6 +116,7 @@ public class SlotService {
         ZonedDateTime dayEnd = date.plusDays(1).atStartOfDay(zone);
         List<Busy> busy = busy(dayStart, dayEnd);
         List<Busy> leaves = leaves(dayStart, dayEnd);
+        List<OpenHours> hours = openHours(weekday);
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(zone);
 
         Map<java.time.Instant, FreeSlot> byStart = new LinkedHashMap<>();
@@ -118,10 +126,11 @@ public class SlotService {
                     !start.plusMinutes(s.durationMinutes()).isAfter(sessionEnd);
                     start = start.plusMinutes(s.slotMinutes())) {
                 ZonedDateTime end = start.plusMinutes(s.durationMinutes());
-                if (!start.isAfter(now) || byStart.containsKey(start.toInstant())) {
+                ZonedDateTime from = start;
+                if (!start.isAfter(now) || byStart.containsKey(start.toInstant())
+                        || hours.stream().noneMatch(h -> h.covers(s.clinicId(), from, end))) {
                     continue;
                 }
-                ZonedDateTime from = start;
                 boolean taken = busy.stream().anyMatch(b -> (s.doctorId().equals(b.doctorId())
                         || (s.chairId() != null && s.chairId().equals(b.chairId()))) && b.overlaps(from, end))
                         || leaves.stream().anyMatch(l -> s.doctorId().equals(l.doctorId()) && l.overlaps(from, end));
@@ -142,10 +151,12 @@ public class SlotService {
                 FROM doctor_availability da
                 JOIN doctors d ON d.id = da.doctor_id AND d.is_active
                 JOIN clinics c ON c.id = da.clinic_id AND c.is_active
+                LEFT JOIN chairs chr ON chr.id = da.chair_id
                 LEFT JOIN doctor_services ds ON ds.doctor_id = d.id AND ds.service_id = :serviceId
                 WHERE da.weekday = :weekday
                   AND da.valid_from <= :date AND (da.valid_until IS NULL OR da.valid_until >= :date)
                   AND (ds.doctor_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_services x WHERE x.doctor_id = d.id))
+                  AND (da.chair_id IS NULL OR chr.is_active)
                   AND EXISTS (SELECT 1 FROM clinic_hours ch WHERE ch.clinic_id = da.clinic_id AND ch.weekday = :weekday)
                   AND NOT EXISTS (SELECT 1 FROM clinic_closures cc WHERE cc.clinic_id = da.clinic_id AND cc.closed_on = :date)
                 """ + (doctorId == null ? "" : "  AND d.id = :doctorId\n") + """
@@ -164,6 +175,14 @@ public class SlotService {
                 rs.getObject("clinic_id", UUID.class), rs.getObject("chair_id", UUID.class),
                 rs.getObject("starts_at", LocalTime.class), rs.getObject("ends_at", LocalTime.class),
                 rs.getInt("slot_minutes"), rs.getInt("duration_minutes"), rs.getLong("price_paise")))
+                .list();
+    }
+
+    private List<OpenHours> openHours(int weekday) {
+        return jdbc.sql("SELECT clinic_id, opens_at, closes_at FROM clinic_hours WHERE weekday = :weekday")
+                .param("weekday", weekday)
+                .query((rs, n) -> new OpenHours(rs.getObject("clinic_id", UUID.class),
+                        rs.getObject("opens_at", LocalTime.class), rs.getObject("closes_at", LocalTime.class)))
                 .list();
     }
 
