@@ -1,0 +1,9 @@
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+
+app:
+  jwt:
+    secret: test-only-secret-test-only-secret-0123456789
+  otp:
+    fixed-code: "123456"

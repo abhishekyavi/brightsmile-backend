@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: brightsmile-backend
+  profiles:
+    # Real credentials live in application-local.yml (gitignored). Copy application-local.yml.example to create it.
+    default: local
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    locations: classpath:db/migration
+    placeholders:
+      # The API login that V2 grants table access to. Must not be the table owner, so row-level security applies.
+      apiDbUser: ${spring.datasource.username}
+  jackson:
+    time-zone: Asia/Kolkata
+
+server:
+  port: 8080
+
+app:
+  jwt:
+    ttl-minutes: 10080
+  otp:
+    # Development only: when set, this code is accepted for every phone and no SMS is sent.
+    fixed-code: ""
+  cors:
+    # The Flutter web app runs on a random localhost port during development.
+    allowed-origin-patterns:
+      - "http://localhost:[*]"
+      - "http://127.0.0.1:[*]"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

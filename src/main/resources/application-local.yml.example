@@ -1,0 +1,25 @@
+# Copy this file to application-local.yml (same folder) and fill in your values.
+# application-local.yml is gitignored, so your real credentials are never committed.
+#
+# DigitalOcean Managed PostgreSQL: Databases > your cluster > Connection details (Public network).
+# Port is usually 25060 and SSL is required. Add your IP under "Trusted sources" first.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://<DB_HOST>:<DB_PORT>/<DB_NAME>?sslmode=require
+    username: <APP_DB_USER>          # API login (e.g. app_api), NOT the table owner, so RLS applies
+    password: <APP_DB_PASSWORD>
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    user: <MIGRATION_DB_USER>        # owner/admin login used only for migrations (e.g. doadmin)
+    password: <MIGRATION_DB_PASSWORD>
+    # db/demo loads the fictional BrightSmile demo clinic. Remove it for a real clinic database.
+    locations: classpath:db/migration,classpath:db/demo
+
+app:
+  jwt:
+    secret: <LONG_RANDOM_SECRET_AT_LEAST_32_CHARS>
+    ttl-minutes: 10080
+  otp:
+    fixed-code: "123456"             # dev only; a real SMS provider comes in a later step
