@@ -24,6 +24,11 @@ app:
   otp:
     # Development only: when set, this code is accepted for every phone and no SMS is sent.
     fixed-code: ""
+  cors:
+    # The Flutter web app runs on a random localhost port during development.
+    allowed-origin-patterns:
+      - http://localhost:*
+      - http://127.0.0.1:*
 
 springdoc:
   swagger-ui:

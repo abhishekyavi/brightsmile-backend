@@ -67,3 +67,70 @@ INSERT INTO code_counters (organization_id, kind, next_value) VALUES
     ('11111111-1111-1111-1111-111111111111', 'booking', 1001),
     ('11111111-1111-1111-1111-111111111111', 'patient', 1)
 ON CONFLICT (organization_id, kind) DO NOTHING;
+
+-- Two more fictional clinics matching the clinicbook app's dr-sharma and dr-patel flavors.
+-- The app sends its flavor's tenantId as the slug.
+INSERT INTO organizations (id, slug, name, branding, timezone, currency) VALUES
+    ('c1000000-0000-0000-0000-000000000001', 'dr-sharma', 'Sharma Dental Care',
+     '{"appName": "Sharma Dental", "bookingPrefix": "SD", "patientPrefix": "P", "primaryColor": "#00897B"}',
+     'Asia/Kolkata', 'INR'),
+    ('c2000000-0000-0000-0000-000000000001', 'dr-patel', 'Patel Smile Studio',
+     '{"appName": "Smile Studio", "bookingPrefix": "PS", "patientPrefix": "P", "primaryColor": "#6A3FB5"}',
+     'Asia/Kolkata', 'INR')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO clinics (id, organization_id, name, address_line, city, pincode, phone) VALUES
+    ('c1000000-0000-0000-0000-000000000002', 'c1000000-0000-0000-0000-000000000001',
+     'Sharma Dental Care, Ashok Nagar', '14 Residency Road, Ashok Nagar', 'Bengaluru', '560025', '+91 80 4000 5678'),
+    ('c2000000-0000-0000-0000-000000000002', 'c2000000-0000-0000-0000-000000000001',
+     'Patel Smile Studio, CG Road', '3rd Floor, Orion Arcade, CG Road', 'Ahmedabad', '380009', '+91 79 4000 9012')
+ON CONFLICT (id) DO NOTHING;
+
+-- Sharma: Mon-Sat 09:00-20:00. Patel: Mon-Sat 09:00-20:30. Sunday closed.
+INSERT INTO clinic_hours (id, clinic_id, weekday, opens_at, closes_at)
+SELECT (c.prefix || '-0000-0000-0001-00000000000' || d)::uuid, c.clinic_id, d, TIME '09:00', c.closes_at
+FROM (VALUES ('c1000000', 'c1000000-0000-0000-0000-000000000002'::uuid, TIME '20:00'),
+             ('c2000000', 'c2000000-0000-0000-0000-000000000002'::uuid, TIME '20:30')) AS c(prefix, clinic_id, closes_at)
+CROSS JOIN generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO chairs (id, clinic_id, name) VALUES
+    ('c1000000-0000-0000-0000-000000000003', 'c1000000-0000-0000-0000-000000000002', 'Chair 1'),
+    ('c2000000-0000-0000-0000-000000000003', 'c2000000-0000-0000-0000-000000000002', 'Chair 1')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO doctors (id, organization_id, display_name, doctor_type, calendar_color, qualifications, specialty,
+                     registration_number, experience_years, bio) VALUES
+    ('c1000000-0000-0000-0000-000000000004', 'c1000000-0000-0000-0000-000000000001', 'Dr. Rohit Sharma',
+     'owner', '#00897B', 'BDS, MDS (Orthodontics)', 'Dentist & Orthodontist', 'KA-DEMO-0001', 15,
+     'Helps children and adults get straighter, healthier smiles with braces and clear aligners.'),
+    ('c2000000-0000-0000-0000-000000000004', 'c2000000-0000-0000-0000-000000000001', 'Dr. Meera Patel',
+     'owner', '#6A3FB5', 'BDS, MDS (Endodontics)', 'Dentist & Endodontist', 'GJ-DEMO-0001', 9,
+     'Specialises in saving natural teeth with painless root canals and natural-looking cosmetic smiles.')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO doctor_availability (id, doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+SELECT (c.prefix || '-0000-0000-0002-00000000000' || d)::uuid, (c.prefix || '-0000-0000-0000-000000000004')::uuid,
+       (c.prefix || '-0000-0000-0000-000000000002')::uuid, (c.prefix || '-0000-0000-0000-000000000003')::uuid, d,
+       TIME '09:00', c.ends_at, 30, DATE '2026-01-01'
+FROM (VALUES ('c1000000', TIME '20:00'), ('c2000000', TIME '20:30')) AS c(prefix, ends_at)
+CROSS JOIN generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+-- Same service menu as BrightSmile; ids are derived from the clinic and service code so re-runs never duplicate.
+INSERT INTO services (id, organization_id, code, name, category, description, duration_minutes, price_paise,
+                      default_sittings, sort_order)
+SELECT md5(o.id::text || s.code)::uuid, o.id, s.code, s.name, s.category, s.description, s.duration_minutes,
+       s.price_paise, s.default_sittings, s.sort_order
+FROM services s
+CROSS JOIN (VALUES ('c1000000-0000-0000-0000-000000000001'::uuid),
+                   ('c2000000-0000-0000-0000-000000000001'::uuid)) AS o(id)
+WHERE s.organization_id = '11111111-1111-1111-1111-111111111111'
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO code_counters (organization_id, kind, next_value) VALUES
+    ('c1000000-0000-0000-0000-000000000001', 'booking', 1001),
+    ('c1000000-0000-0000-0000-000000000001', 'patient', 1),
+    ('c2000000-0000-0000-0000-000000000001', 'booking', 1001),
+    ('c2000000-0000-0000-0000-000000000001', 'patient', 1)
+ON CONFLICT (organization_id, kind) DO NOTHING;

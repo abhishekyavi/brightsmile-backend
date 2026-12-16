@@ -56,11 +56,22 @@ Keep `?sslmode=require` in the URL; DigitalOcean only accepts SSL connections.
 ```
 
 The `local` profile is the default. On first start Flyway creates the 28 tables and 3 views, grants `app_api`
-access and loads the fictional BrightSmile demo clinic (`db/demo`). Restarting is safe: migrations run once and
+access and loads three fictional demo clinics (`db/demo`). Restarting is safe: migrations run once and
 the demo seed never duplicates rows.
+
+| Slug | Clinic | Dentist | Booking codes |
+|---|---|---|---|
+| `brightsmile` | BrightSmile Dental Care, Pune | Dr. Ananya Kulkarni | `BS-####` |
+| `dr-sharma` | Sharma Dental Care, Bengaluru | Dr. Rohit Sharma | `SD-####` |
+| `dr-patel` | Patel Smile Studio, Ahmedabad | Dr. Meera Patel | `PS-####` |
+
+The slugs match the `tenantId` of each flavor of the `clinicbook` patient app, so each flavor talks to its own clinic.
 
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html (click **Authorize** and paste the token for `/me` calls)
+- CORS: browsers on `http://localhost:<any port>` and `http://127.0.0.1:<any port>` may call `/api/**`, so the
+  Flutter web app (`flutter run -d chrome`) works out of the box. Change `app.cors.allowed-origin-patterns` to allow
+  other origins.
 
 ## 5. Test in Postman
 

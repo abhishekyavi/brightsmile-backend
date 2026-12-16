@@ -1,6 +1,9 @@
 package com.brightsmile.backend.common.security;
 
 import java.io.IOException;
+import java.util.List;
+
+import com.brightsmile.backend.common.config.AppProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,6 +17,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -41,6 +47,22 @@ public class SecurityConfig {
                                 "You are not allowed to do this.")))
                 .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Lets the Flutter web app (served from another port) call the API from the browser. */
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
+        List<String> origins = properties.cors() == null || properties.cors().allowedOriginPatterns() == null
+                ? List.of()
+                : properties.cors().allowedOriginPatterns();
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOriginPatterns(origins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setMaxAge(3600L);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
     }
 
     /** No username/password users: patients sign in with OTP. Stops Boot from generating a default user. */
