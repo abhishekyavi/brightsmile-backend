@@ -27,6 +27,9 @@ class CorsIT extends IntegrationTestBase {
         assertThat(ok.allowOrigin()).isEqualTo("http://localhost:54321");
 
         assertThat(preflight("http://127.0.0.1:8081", "GET").allowOrigin()).isEqualTo("http://127.0.0.1:8081");
+        // Browsers omit the default port 80 from Origin.
+        assertThat(preflight("http://localhost", "GET").allowOrigin()).isEqualTo("http://localhost");
+        assertThat(preflight("http://127.0.0.1", "GET").allowOrigin()).isEqualTo("http://127.0.0.1");
     }
 
     @Test

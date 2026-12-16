@@ -27,8 +27,8 @@ app:
   cors:
     # The Flutter web app runs on a random localhost port during development.
     allowed-origin-patterns:
-      - http://localhost:*
-      - http://127.0.0.1:*
+      - "http://localhost:[*]"
+      - "http://127.0.0.1:[*]"
 
 springdoc:
   swagger-ui:
