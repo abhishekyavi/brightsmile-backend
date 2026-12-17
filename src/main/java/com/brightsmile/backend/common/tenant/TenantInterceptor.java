@@ -41,7 +41,9 @@ public class TenantInterceptor implements HandlerInterceptor {
 
     private void enforceStaffTenant(HttpServletRequest request, TenantContext.Tenant tenant) {
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        if (pattern instanceof String p && p.startsWith("/api/clinics/{slug}/staff/auth/")) {
+        if (!(pattern instanceof String p)
+                || !p.startsWith("/api/clinics/{slug}/staff/")
+                || p.startsWith("/api/clinics/{slug}/staff/auth/")) {
             return;
         }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
