@@ -107,12 +107,13 @@ public class StaffService {
         if (to.isBefore(from)) {
             throw ApiException.badRequest("to date must be on or after from date.");
         }
-        if (ChronoUnit.DAYS.between(from, to) > MAX_RANGE_DAYS) {
+        if (ChronoUnit.DAYS.between(from, to) >= MAX_RANGE_DAYS) {
             throw ApiException.badRequest("Date range cannot exceed " + MAX_RANGE_DAYS + " days.");
         }
 
-        UUID effectiveDoctorId = resolveDoctorFilter(principal, doctorId);
-        if (principal.isDoctorOnly() && effectiveDoctorId == null) {
+        StaffPrincipal active = requireActiveStaff(principal);
+        UUID effectiveDoctorId = resolveDoctorFilter(active, doctorId);
+        if (active.isDoctorOnly() && effectiveDoctorId == null) {
             return List.of();
         }
 
@@ -139,6 +140,7 @@ public class StaffService {
 
     @Transactional(readOnly = true)
     public StaffAppointmentDetailView getAppointment(StaffPrincipal principal, UUID appointmentId) {
+        StaffPrincipal active = requireActiveStaff(principal);
         ZoneId zone = TenantContext.require().zone();
         StaffAppointmentView item = jdbc.sql(SELECT_APPOINTMENT + "WHERE a.id = :id")
                 .param("id", appointmentId)
@@ -146,7 +148,7 @@ public class StaffService {
                 .optional()
                 .orElseThrow(() -> ApiException.notFound("Appointment not found"));
 
-        enforceDoctorOwnership(principal, item.doctor().id());
+        enforceDoctorOwnership(active, item.doctor().id());
 
         List<RecentVisitRef> recentVisits = jdbc.sql("""
                 SELECT a.id, a.booking_code, a.starts_at, a.status::text AS status,
@@ -154,7 +156,7 @@ public class StaffService {
                 FROM appointments a
                 JOIN services s ON s.id = a.service_id
                 JOIN doctors d ON d.id = a.doctor_id
-                WHERE a.patient_id = :patientId AND a.id <> :appointmentId
+                WHERE a.patient_id = :patientId AND a.id <> :appointmentId AND a.status = 'completed'
                 ORDER BY a.starts_at DESC
                 LIMIT 3
                 """)
@@ -178,6 +180,7 @@ public class StaffService {
     @Transactional
     public StaffAppointmentView updateStatus(StaffPrincipal principal, UUID appointmentId, String nextStatus,
             String reason) {
+        StaffPrincipal active = requireActiveStaff(principal);
         record LockedRow(String status, UUID doctorId) {
         }
         LockedRow row = jdbc.sql("""
@@ -191,7 +194,7 @@ public class StaffService {
                 .optional()
                 .orElseThrow(() -> ApiException.notFound("Appointment not found"));
 
-        enforceDoctorOwnership(principal, row.doctorId());
+        enforceDoctorOwnership(active, row.doctorId());
 
         if (!isAllowedTransition(row.status(), nextStatus)) {
             throw ApiException.conflict(
@@ -238,6 +241,26 @@ public class StaffService {
                 .param("id", appointmentId)
                 .query((rs, n) -> mapAppointment(rs, zone))
                 .single();
+    }
+
+    private StaffPrincipal requireActiveStaff(StaffPrincipal principal) {
+        TenantContext.Tenant tenant = TenantContext.require();
+        return jdbc.sql("""
+                SELECT su.id AS staff_user_id, m.organization_id, m.role::text AS role, d.id AS doctor_id
+                FROM staff_users su
+                JOIN memberships m ON m.staff_user_id = su.id AND m.organization_id = :org
+                LEFT JOIN doctors d ON d.staff_user_id = su.id AND d.organization_id = m.organization_id AND d.is_active = TRUE
+                WHERE su.id = :staffUserId AND su.is_active = TRUE
+                """)
+                .param("org", tenant.organizationId())
+                .param("staffUserId", principal.staffUserId())
+                .query((rs, n) -> new StaffPrincipal(
+                        rs.getObject("staff_user_id", UUID.class),
+                        rs.getObject("organization_id", UUID.class),
+                        rs.getString("role"),
+                        rs.getObject("doctor_id", UUID.class)))
+                .optional()
+                .orElseThrow(() -> ApiException.unauthorized("Staff account is no longer active."));
     }
 
     private static UUID resolveDoctorFilter(StaffPrincipal principal, UUID requestedDoctorId) {
