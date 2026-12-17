@@ -1,4 +1,5 @@
--- Fictional demo clinic for local development and Postman testing. No real people or data.
+-- Demo clinics for local development and Postman testing. BrightSmile, Sharma and Patel are fictional;
+-- FacioMax (at the end) is Dr. Sunil Dutt's real clinic, with no patient data.
 -- Repeatable and idempotent: re-running never duplicates rows or resets counters.
 
 INSERT INTO organizations (id, slug, name, branding, timezone, currency)
@@ -133,4 +134,77 @@ INSERT INTO code_counters (organization_id, kind, next_value) VALUES
     ('c1000000-0000-0000-0000-000000000001', 'patient', 1),
     ('c2000000-0000-0000-0000-000000000001', 'booking', 1001),
     ('c2000000-0000-0000-0000-000000000001', 'patient', 1)
+ON CONFLICT (organization_id, kind) DO NOTHING;
+
+
+-- FacioMax Dental-Facial Clinic (Dr. Sunil Dutt), the clinicbook app's faciomax flavor.
+-- Every procedure is booked as a Rs 500 consultation; treatment costs are quoted at the visit.
+INSERT INTO organizations (id, slug, name, branding, timezone, currency) VALUES
+    ('d1000000-0000-0000-0000-000000000001', 'faciomax', 'FacioMax Dental Clinic',
+     '{"appName": "FacioMax", "bookingPrefix": "FM", "patientPrefix": "P", "primaryColor": "#1F9E98"}',
+     'Asia/Kolkata', 'INR')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO clinics (id, organization_id, name, address_line, city, pincode, phone) VALUES
+    ('d1000000-0000-0000-0000-000000000002', 'd1000000-0000-0000-0000-000000000001',
+     'FacioMax Dental Clinic, Madiwala', 'Madiwala', 'Bengaluru', NULL, '+91 98457 61522')
+ON CONFLICT (id) DO NOTHING;
+
+-- Mon-Sat 09:00-20:00, Sunday closed.
+INSERT INTO clinic_hours (id, clinic_id, weekday, opens_at, closes_at)
+SELECT ('d1000000-0000-0000-0001-00000000000' || d)::uuid, 'd1000000-0000-0000-0000-000000000002', d,
+       TIME '09:00', TIME '20:00'
+FROM generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO chairs (id, clinic_id, name) VALUES
+    ('d1000000-0000-0000-0000-000000000003', 'd1000000-0000-0000-0000-000000000002', 'Chair 1')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO doctors (id, organization_id, display_name, doctor_type, calendar_color, qualifications, specialty,
+                     registration_number, experience_years, bio) VALUES
+    ('d1000000-0000-0000-0000-000000000004', 'd1000000-0000-0000-0000-000000000001', 'Dr. Sunil Dutt',
+     'owner', '#1F9E98', 'BDS, MDS (Oral & Maxillofacial Surgery)', 'Oral & Maxillofacial Surgeon & Implantologist',
+     NULL, 25,
+     'Oral and maxillofacial surgeon and implantologist; former Professor and Head of Oral and Maxillofacial '
+     'Surgery at several dental colleges.')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO doctor_availability (id, doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+SELECT ('d1000000-0000-0000-0002-00000000000' || d)::uuid, 'd1000000-0000-0000-0000-000000000004',
+       'd1000000-0000-0000-0000-000000000002', 'd1000000-0000-0000-0000-000000000003', d,
+       TIME '09:00', TIME '20:00', 30, DATE '2026-01-01'
+FROM generate_series(1, 6) AS d
+ON CONFLICT (id) DO NOTHING;
+
+-- Codes match the app's faciomax services. Each is a 30-minute, Rs 500 consultation.
+INSERT INTO services (id, organization_id, code, name, category, description, duration_minutes, price_paise,
+                      default_sittings, sort_order)
+SELECT md5('d1000000-0000-0000-0000-000000000001' || s.code)::uuid, 'd1000000-0000-0000-0000-000000000001',
+       s.code, s.name, s.category, s.description, 30, 50000, 1, s.sort_order
+FROM (VALUES
+    ('implants', 'Dental Implants', 'Surgery',
+     'Consultation for single, multiple or full-mouth implants to replace missing teeth.', 1),
+    ('aligners', 'Clear Aligners', 'Orthodontics',
+     'Consultation for clear, removable aligners that straighten teeth.', 2),
+    ('veneers', 'Veneers', 'Cosmetic',
+     'Consultation for thin porcelain or composite shells that improve the front teeth.', 3),
+    ('smile-design', 'Smile Design', 'Cosmetic',
+     'Consultation for a planned smile makeover suited to your face.', 4),
+    ('fractures', 'Facial & Tooth Fractures', 'Surgery',
+     'Consultation for broken teeth and fractures of the jaw and facial bones.', 5),
+    ('cysts-tumours', 'Cysts & Tumours', 'Surgery',
+     'Consultation for cysts and growths in the jaws and mouth.', 6),
+    ('oral-cancer', 'Oral Cancer', 'Surgery',
+     'Consultation for screening, biopsy and surgical treatment of mouth cancer.', 7),
+    ('rhinoplasty', 'Rhinoplasty', 'Facial',
+     'Consultation for nose reshaping surgery.', 8),
+    ('orthognathic', 'Orthognathic Surgery', 'Facial',
+     'Consultation for corrective jaw surgery.', 9)
+) AS s(code, name, category, description, sort_order)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO code_counters (organization_id, kind, next_value) VALUES
+    ('d1000000-0000-0000-0000-000000000001', 'booking', 1001),
+    ('d1000000-0000-0000-0000-000000000001', 'patient', 1)
 ON CONFLICT (organization_id, kind) DO NOTHING;

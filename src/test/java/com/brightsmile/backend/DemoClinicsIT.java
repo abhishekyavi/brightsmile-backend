@@ -10,11 +10,25 @@ class DemoClinicsIT extends IntegrationTestBase {
 
     @Test
     void everyAppFlavorHasAClinicWithItsOwnDentistServicesAndBookingPrefix() {
-        assertFlavor("dr-sharma", "Sharma Dental Care", "Bengaluru", "Dr. Rohit Sharma", "SD-1001");
-        assertFlavor("dr-patel", "Patel Smile Studio", "Ahmedabad", "Dr. Meera Patel", "PS-1001");
+        assertFlavor("dr-sharma", "Sharma Dental Care", "Bengaluru", "Dr. Rohit Sharma", 10, "SD-1001");
+        assertFlavor("dr-patel", "Patel Smile Studio", "Ahmedabad", "Dr. Meera Patel", 10, "PS-1001");
+        assertFlavor("faciomax", "FacioMax Dental Clinic", "Bengaluru", "Dr. Sunil Dutt", 9, "FM-1001");
     }
 
-    private void assertFlavor(String slug, String name, String city, String dentist, String firstBookingCode) {
+    @Test
+    void faciomaxBooksEveryProcedureAsAFiveHundredRupeeConsultation() {
+        Resp services = get("/api/clinics/faciomax/services", null);
+        assertThat(services.body().size()).isEqualTo(9);
+        for (JsonNode service : services.body()) {
+            assertThat(service.get("pricePaise").asLong()).isEqualTo(50_000L);
+            assertThat(service.get("durationMinutes").asInt()).isEqualTo(30);
+        }
+        assertThat(services.body().get(0).get("code").asString()).isEqualTo("implants");
+        assertThat(services.body().get(8).get("code").asString()).isEqualTo("orthognathic");
+    }
+
+    private void assertFlavor(String slug, String name, String city, String dentist, int serviceCount,
+            String firstBookingCode) {
         Resp clinic = get("/api/clinics/" + slug, null);
         assertThat(clinic.status()).isEqualTo(200);
         assertThat(clinic.body().get("name").asString()).isEqualTo(name);
@@ -26,7 +40,7 @@ class DemoClinicsIT extends IntegrationTestBase {
         assertThat(doctors.body().get(0).get("displayName").asString()).isEqualTo(dentist);
 
         Resp services = get("/api/clinics/" + slug + "/services", null);
-        assertThat(services.body().size()).isEqualTo(10);
+        assertThat(services.body().size()).isEqualTo(serviceCount);
         String consultation = services.body().get(0).get("id").asString();
 
         var day = nextWeekday();
