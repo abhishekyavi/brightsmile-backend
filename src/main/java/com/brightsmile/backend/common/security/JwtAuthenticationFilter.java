@@ -2,6 +2,7 @@ package com.brightsmile.backend.common.security;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -13,7 +14,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Reads "Authorization: Bearer <jwt>" and signs the patient in for this request. Principal = account id. */
+/**
+ * Reads "Authorization: Bearer <jwt>" and populates SecurityContext for either a patient
+ * (principal = account UUID, ROLE_PATIENT) or a staff member (principal = StaffPrincipal,
+ * ROLE_STAFF + ROLE_<ROLE>).
+ */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
@@ -27,11 +32,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            jwtService.parsePatientToken(header.substring(7).trim()).ifPresent(accountId -> {
+            String raw = header.substring(7).trim();
+            jwtService.parsePatientToken(raw).ifPresentOrElse(accountId -> {
                 var auth = new UsernamePasswordAuthenticationToken(accountId, null,
                         List.of(new SimpleGrantedAuthority("ROLE_PATIENT")));
                 SecurityContextHolder.getContext().setAuthentication(auth);
-            });
+            }, () -> jwtService.parseStaffToken(raw).ifPresent(staff -> {
+                var auth = new UsernamePasswordAuthenticationToken(staff, null, List.of(
+                        new SimpleGrantedAuthority("ROLE_STAFF"),
+                        new SimpleGrantedAuthority("ROLE_" + staff.role().toUpperCase(Locale.ROOT))));
+                SecurityContextHolder.getContext().setAuthentication(auth);
+            }));
         }
         chain.doFilter(request, response);
     }

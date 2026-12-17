@@ -12,6 +12,7 @@ import javax.crypto.SecretKey;
 
 import com.brightsmile.backend.common.config.AppProperties;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class JwtService {
 
     public static final String TYPE_PATIENT = "patient";
+    public static final String TYPE_STAFF = "staff";
 
     public record IssuedToken(String token, Instant expiresAt) {
     }
@@ -52,15 +54,56 @@ public class JwtService {
         return new IssuedToken(token, expiresAt);
     }
 
+    public IssuedToken issueStaffToken(UUID staffUserId, UUID organizationId, String role, UUID doctorId) {
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(ttlMinutes, ChronoUnit.MINUTES);
+        JwtBuilder builder = Jwts.builder()
+                .subject(staffUserId.toString())
+                .claim("type", TYPE_STAFF)
+                .claim("org", organizationId.toString())
+                .claim("role", role)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(expiresAt));
+        if (doctorId != null) {
+            builder.claim("doctorId", doctorId.toString());
+        }
+        return new IssuedToken(builder.signWith(key).compact(), expiresAt);
+    }
+
     /** Returns the patient account id if the token is a valid, unexpired patient token. */
     public Optional<UUID> parsePatientToken(String token) {
+        return parseClaims(token)
+                .filter(c -> TYPE_PATIENT.equals(c.get("type", String.class)))
+                .map(c -> UUID.fromString(c.getSubject()));
+    }
+
+    /** Returns the staff principal if the token is a valid, unexpired staff token. */
+    public Optional<StaffPrincipal> parseStaffToken(String token) {
+        return parseClaims(token)
+                .filter(c -> TYPE_STAFF.equals(c.get("type", String.class)))
+                .flatMap(c -> {
+                    try {
+                        UUID staffUserId = UUID.fromString(c.getSubject());
+                        String orgStr = c.get("org", String.class);
+                        String role = c.get("role", String.class);
+                        if (orgStr == null || role == null || role.isBlank()) {
+                            return Optional.empty();
+                        }
+                        UUID orgId = UUID.fromString(orgStr);
+                        String doctorIdStr = c.get("doctorId", String.class);
+                        UUID doctorId = doctorIdStr == null || doctorIdStr.isBlank() ? null : UUID.fromString(doctorIdStr);
+                        return Optional.of(new StaffPrincipal(staffUserId, orgId, role, doctorId));
+                    } catch (IllegalArgumentException e) {
+                        return Optional.empty();
+                    }
+                });
+    }
+
+    private Optional<Claims> parseClaims(String token) {
         try {
             Claims claims = Jwts.parser().verifyWith(key).clock(() -> Date.from(clock.instant())).build()
                     .parseSignedClaims(token).getPayload();
-            if (!TYPE_PATIENT.equals(claims.get("type", String.class))) {
-                return Optional.empty();
-            }
-            return Optional.of(UUID.fromString(claims.getSubject()));
+            return Optional.of(claims);
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }
