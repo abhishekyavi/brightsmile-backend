@@ -34,6 +34,8 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/clinics/*/staff/auth/**").permitAll()
+                        .requestMatchers("/api/clinics/*/staff/**").hasRole("STAFF")
                         .requestMatchers("/api/clinics/*/me/**").hasRole("PATIENT")
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/clinics/**").permitAll()
