@@ -59,11 +59,12 @@ The `local` profile is the default. On first start Flyway creates the 28 tables 
 access and loads three fictional demo clinics (`db/demo`). Restarting is safe: migrations run once and
 the demo seed never duplicates rows.
 
-| Slug | Clinic | Dentist | Booking codes |
-|---|---|---|---|
-| `brightsmile` | BrightSmile Dental Care, Pune | Dr. Ananya Kulkarni | `BS-####` |
-| `dr-sharma` | Sharma Dental Care, Bengaluru | Dr. Rohit Sharma | `SD-####` |
-| `dr-patel` | Patel Smile Studio, Ahmedabad | Dr. Meera Patel | `PS-####` |
+| Slug | Clinic | Dentist | Booking codes | Seeded staff phone (OTP `123456`) |
+|---|---|---|---|---|
+| `brightsmile` | BrightSmile Dental Care, Pune | Dr. Ananya Kulkarni | `BS-####` | `+919900000001` |
+| `dr-sharma` | Sharma Dental Care, Bengaluru | Dr. Rohit Sharma | `SD-####` | `+919900000002` |
+| `dr-patel` | Patel Smile Studio, Ahmedabad | Dr. Meera Patel | `PS-####` | `+919900000003` |
+| `faciomax` | FacioMax Dental Clinic, Bengaluru | Dr. Sunil Dutt | `FM-####` | `+919900000004` |
 
 The slugs match the `tenantId` of each flavor of the `clinicbook` patient app, so each flavor talks to its own clinic.
 
@@ -114,6 +115,17 @@ All clinic URLs contain the clinic's slug (`brightsmile`). Unknown slug → `404
 | GET | `/api/clinics/{slug}/me/appointments/{id}` | patient token |
 | POST | `/api/clinics/{slug}/me/appointments/{id}/cancel` `{reason?}` | patient token |
 | POST | `/api/clinics/{slug}/me/appointments/{id}/reschedule` `{startsAt, doctorId?}` | patient token |
+
+## Staff / Doctor API (Step 2)
+
+| Method | Path | Auth |
+|---|---|---|
+| POST | `/api/clinics/{slug}/staff/auth/otp/request` `{phone}` | public |
+| POST | `/api/clinics/{slug}/staff/auth/otp/verify` `{phone, otp}` → `{token, expiresAt, staffUserId, fullName, role, doctorId, clinic}` | public |
+| GET | `/api/clinics/{slug}/staff/me` | staff token (`org` must match `{slug}`) |
+| GET | `/api/clinics/{slug}/staff/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD[&doctorId=]` | staff token (max 62 days; `doctor` sees own only) |
+| GET | `/api/clinics/{slug}/staff/appointments/{id}` | staff token (includes patient's last 3 visits) |
+| POST | `/api/clinics/{slug}/staff/appointments/{id}/status` `{status, reason?}` | staff token (`scheduled→checked_in→in_chair→completed`, `no_show`, `cancelled`) |
 
 - Errors are RFC 7807 JSON (`application/problem+json`) with `status`, `title` and `detail`; validation
   errors add an `errors` map per field.

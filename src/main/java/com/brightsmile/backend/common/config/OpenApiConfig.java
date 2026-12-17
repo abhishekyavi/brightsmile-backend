@@ -15,8 +15,8 @@ public class OpenApiConfig {
     @Bean
     OpenAPI brightSmileOpenApi() {
         return new OpenAPI()
-                .info(new Info().title("BrightSmile API").version("step-1")
-                        .description("Patient app: OTP login, clinic info, services, slots and appointment booking."))
+                .info(new Info().title("BrightSmile API").version("step-2")
+                        .description("Patient and doctor/staff API: OTP login, clinic info, services, slots, appointment booking, staff schedule and visit status updates."))
                 .components(new Components().addSecuritySchemes(BEARER,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
     }
