@@ -1,0 +1,11 @@
+.git
+.github
+.gradle
+.idea
+.vscode
+build
+out
+postman
+*.md
+.env
+src/main/resources/application-local.yml
