@@ -1,0 +1,40 @@
+# Production profile for Google Cloud Run deployment via Buildpacks (no Dockerfile).
+#
+# This file contains NO secrets. All real values (JDBC URL, username, password) are injected
+# at runtime as environment variables, which Cloud Run populates from Google Cloud Secret Manager
+# secret references. Safe to commit to Git.
+#
+# Activate with: SPRING_PROFILES_ACTIVE=prod
+
+spring:
+  datasource:
+    # Examples for DB_URL depending on connectivity method (set the actual value as a Cloud Run
+    # env var sourced from Secret Manager, never here):
+    #   Public IP:        jdbc:postgresql://<PUBLIC_IP>:5432/<db>?sslmode=require
+    #   Cloud SQL Connector (recommended, private/IAM, requires postgres-socket-factory dependency):
+    #                      jdbc:postgresql:///<db>?cloudSqlInstance=<PROJECT:REGION:INSTANCE>&socketFactory=com.google.cloud.sql.postgres.SocketFactory
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    # Owner/admin login for running migrations. Store as its own Secret Manager secret(s) if the
+    # migration user differs from the runtime API user; otherwise reuse DB_USERNAME/DB_PASSWORD.
+    user: ${FLYWAY_USER:${DB_USERNAME}}
+    password: ${FLYWAY_PASSWORD:${DB_PASSWORD}}
+    # No db/demo seed data in production.
+    locations: classpath:db/migration
+
+server:
+  # Cloud Run injects PORT; Buildpacks-built images must listen on it.
+  port: ${PORT:8080}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  otp:
+    # No fixed/dev OTP code in production; real SMS provider must be wired up.
+    fixed-code: ""
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS}
