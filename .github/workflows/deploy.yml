@@ -42,6 +42,7 @@ jobs:
   deploy:
     name: Build Image and Deploy to Cloud Run
     needs: build-and-test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read

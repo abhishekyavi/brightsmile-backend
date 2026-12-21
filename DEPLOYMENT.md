@@ -176,9 +176,10 @@ First, note your GCP **Project Number** (`<PROJECT_NUMBER>`) from **Cloud Consol
    - `attribute.actor` = `assertion.actor`
    - `attribute.repository` = `assertion.repository`
    - `attribute.repository_owner` = `assertion.repository_owner`
-3. Under **Attribute conditions**, restrict tokens to this repository:
+   - `attribute.ref` = `assertion.ref`
+3. Under **Attribute conditions**, restrict tokens to `main` on this repository:
    ```cel
-   assertion.repository == 'abhishekyavi/brightsmile-backend'
+   assertion.repository == 'abhishekyavi/brightsmile-backend' && assertion.ref == 'refs/heads/main'
    ```
 4. Click **Save**.
 
@@ -213,8 +214,8 @@ gcloud iam workload-identity-pools providers create-oidc "${WIF_PROVIDER_ID}" \
   --workload-identity-pool="${WIF_POOL_ID}" \
   --display-name="GitHub Actions Provider" \
   --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner" \
-  --attribute-condition="assertion.repository == '${GITHUB_REPO}'"
+  --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository == '${GITHUB_REPO}' && assertion.ref == 'refs/heads/main'"
 
 # Allow this GitHub repository to impersonate the deployment service account
 gcloud iam service-accounts add-iam-policy-binding "${DEPLOY_SA_EMAIL}" \
