@@ -51,6 +51,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify commit is still the latest on main
+        run: |
+          git fetch origin main --depth=1
+          LATEST_MAIN=$(git rev-parse origin/main)
+          if [ "${GITHUB_SHA}" != "${LATEST_MAIN}" ]; then
+            echo "::error::Commit ${GITHUB_SHA} is superseded by origin/main (${LATEST_MAIN}). Aborting deploy to prevent rolling back production."
+            exit 1
+          fi
+
       - name: Validate required repository secrets and variables
         env:
           WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
