@@ -71,7 +71,7 @@ export SECRET_NAME="MY_API_KEY"
 
 # Read the secret interactively without echoing or saving it in shell history
 # (for a newly generated random key instead, pipe: openssl rand -hex 32 | tr -d '\n' | gcloud secrets create ...)
-read -r -s -p "Enter PROD secret value: " SECRET_VALUE && echo
+IFS= read -r -s -p "Enter PROD secret value: " SECRET_VALUE && echo
 
 # 1. Create the secret in Secret Manager (no trailing newline)
 printf '%s' "${SECRET_VALUE}" | gcloud secrets create "${SECRET_NAME}" \
@@ -122,7 +122,7 @@ Do this **before** merging your PR into `develop`.
    export DEV_SECRET_NAME="DEV_${ENV_VAR_NAME}"
 
    # Read the secret interactively without echoing or saving it in shell history
-   read -r -s -p "Enter DEV secret value: " DEV_SECRET_VALUE && echo
+   IFS= read -r -s -p "Enter DEV secret value: " DEV_SECRET_VALUE && echo
 
    # 1. Create the DEV secret in Secret Manager (no trailing newline)
    printf '%s' "${DEV_SECRET_VALUE}" | gcloud secrets create "${DEV_SECRET_NAME}" \
