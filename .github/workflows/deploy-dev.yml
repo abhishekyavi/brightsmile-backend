@@ -123,6 +123,7 @@ jobs:
             DB_PASSWORD=DEV_DB_PASSWORD:latest
             JWT_SECRET=DEV_JWT_SECRET:latest
             CORS_ALLOWED_ORIGIN_PATTERNS=DEV_CORS_ALLOWED_ORIGIN_PATTERNS:latest
+            ADMIN_API_KEY=DEV_ADMIN_API_KEY:latest
 
       - name: Show deployed Cloud Run URL
         run: echo "Deployed DEV to ${{ steps.deploy.outputs.url }}"
