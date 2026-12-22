@@ -29,6 +29,9 @@ app:
     allowed-origin-patterns:
       - "http://localhost:[*]"
       - "http://127.0.0.1:[*]"
+  admin:
+    # Must be set to a non-empty secret to enable /api/admin/** endpoints.
+    api-key: ""
 
 springdoc:
   swagger-ui:
