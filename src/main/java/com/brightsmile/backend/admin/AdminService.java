@@ -5,6 +5,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,10 +55,7 @@ public class AdminService {
         String slug = request.slug().trim().toLowerCase(Locale.ROOT);
         String timezone = blankToDefault(request.timezone(), "Asia/Kolkata");
         ZoneId orgZone = parseTimezone(timezone);
-        String currency = blankToDefault(request.currency(), "INR").toUpperCase(Locale.ROOT);
-        if (currency.length() != 3) {
-            throw ApiException.badRequest("currency must be a 3-letter ISO code");
-        }
+        String currency = validateCurrency(blankToDefault(request.currency(), "INR"));
 
         Map<String, Object> branding = new LinkedHashMap<>();
         branding.put("appName", blankToDefault(request.appName(), request.name().trim()));
@@ -530,6 +528,15 @@ public class AdminService {
             return objectMapper.writeValueAsString(map);
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to serialize branding JSON", ex);
+        }
+    }
+
+    private static String validateCurrency(String raw) {
+        String code = raw.toUpperCase(Locale.ROOT);
+        try {
+            return Currency.getInstance(code).getCurrencyCode();
+        } catch (IllegalArgumentException ex) {
+            throw ApiException.badRequest("Invalid ISO 4217 currency code: " + raw);
         }
     }
 
