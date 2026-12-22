@@ -3,6 +3,7 @@ package com.brightsmile.backend.common.security;
 import java.io.IOException;
 import java.util.List;
 
+import com.brightsmile.backend.admin.AdminApiKeyFilter;
 import com.brightsmile.backend.common.config.AppProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,7 +26,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, AppProperties properties)
+            throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> {
@@ -34,6 +36,7 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/clinics/*/staff/auth/**").permitAll()
                         .requestMatchers("/api/clinics/*/staff/**").hasRole("STAFF")
                         .requestMatchers("/api/clinics/*/me/**").hasRole("PATIENT")
@@ -43,10 +46,15 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
-                        .authenticationEntryPoint((req, res, ex) -> writeProblem(req, res, HttpStatus.UNAUTHORIZED,
-                                "Sign in with your phone number to continue."))
+                        .authenticationEntryPoint((req, res, ex) -> {
+                            String detail = req.getRequestURI().startsWith("/api/admin/")
+                                    ? "Missing or invalid X-Admin-Key header."
+                                    : "Sign in with your phone number to continue.";
+                            writeProblem(req, res, HttpStatus.UNAUTHORIZED, detail);
+                        })
                         .accessDeniedHandler((req, res, ex) -> writeProblem(req, res, HttpStatus.FORBIDDEN,
                                 "You are not allowed to do this.")))
+                .addFilterBefore(new AdminApiKeyFilter(properties), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -60,7 +68,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", AdminApiKeyFilter.HEADER));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
