@@ -23,3 +23,5 @@ app:
     ttl-minutes: 10080
   otp:
     fixed-code: "123456"             # dev only; a real SMS provider comes in a later step
+  admin:
+    api-key: <LONG_RANDOM_ADMIN_API_KEY>
