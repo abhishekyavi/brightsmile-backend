@@ -246,10 +246,16 @@ public class AdminService {
         if (doctor.staffUserId() != null) {
             int deleted = jdbc.sql("""
                     DELETE FROM memberships
-                    WHERE organization_id = :org AND staff_user_id = :staffUserId
+                    WHERE organization_id = :org
+                      AND staff_user_id = :staffUserId
+                      AND NOT EXISTS (
+                          SELECT 1 FROM doctors
+                          WHERE staff_user_id = :staffUserId AND is_active = TRUE AND id <> :doctorId
+                      )
                     """)
                     .param("org", organizationId)
                     .param("staffUserId", doctor.staffUserId())
+                    .param("doctorId", doctor.id())
                     .update();
             membershipRevoked = deleted > 0;
         }
@@ -314,7 +320,15 @@ public class AdminService {
                 .update();
 
         if (doctor.staffUserId() != null) {
-            jdbc.sql("DELETE FROM memberships WHERE organization_id = :org AND staff_user_id = :staffUserId")
+            jdbc.sql("""
+                    DELETE FROM memberships
+                    WHERE organization_id = :org
+                      AND staff_user_id = :staffUserId
+                      AND NOT EXISTS (
+                          SELECT 1 FROM doctors
+                          WHERE staff_user_id = :staffUserId AND is_active = TRUE
+                      )
+                    """)
                     .param("org", organizationId)
                     .param("staffUserId", doctor.staffUserId())
                     .update();
