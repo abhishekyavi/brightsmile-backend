@@ -322,6 +322,85 @@ class AdminIT extends IntegrationTestBase {
         }
     }
 
+    @Test
+    void regressionGuardsForDuplicatePhoneRejoinTimezoneAndCurrency() {
+        // 1. Invalid 3-char currency code -> 400
+        Resp badCurrency = postWithAdminKey("/api/admin/clinics", Map.of(
+                "slug", "bad-curr-" + UUID.randomUUID().toString().substring(0, 8),
+                "name", "Bad Currency Dental",
+                "currency", "US1",
+                "clinic", Map.of(
+                        "name", "Main",
+                        "addressLine", "1 Main St",
+                        "city", "Pune")), ADMIN_KEY);
+        assertThat(badCurrency.status()).isEqualTo(400);
+
+        // 2. Duplicate active doctor phone in same org -> 409; rejoin + old profile cleanup preserves active login
+        String phone = "+919811110005";
+        Resp first = onboardDoctor(ORG, "Dr. Rejoin", "associate", null, phone, List.of());
+        assertThat(first.status()).isEqualTo(201);
+        UUID firstDoctorId = UUID.fromString(first.body().get("doctorId").asString());
+        UUID staffUserId = UUID.fromString(first.body().get("staffUserId").asString());
+        UUID secondDoctorId = null;
+
+        try {
+            Resp dupActive = onboardDoctor(ORG, "Dr. Rejoin Dup", "associate", null, phone, List.of());
+            assertThat(dupActive.status()).isEqualTo(409);
+
+            // Deactivate first profile, then rejoin as a new active profile with the same phone
+            assertThat(postWithAdminKey(
+                    "/api/admin/doctors/" + firstDoctorId + "/deactivate?organizationId=" + ORG, null, ADMIN_KEY)
+                    .status()).isEqualTo(200);
+
+            Resp rejoined = onboardDoctor(ORG, "Dr. Rejoin", "associate", null, phone, List.of());
+            assertThat(rejoined.status()).isEqualTo(201);
+            secondDoctorId = UUID.fromString(rejoined.body().get("doctorId").asString());
+
+            // Calling deactivate or delete on the old profile must NOT revoke the rejoined profile's membership
+            Resp reDeactivateOld = postWithAdminKey(
+                    "/api/admin/doctors/" + firstDoctorId + "/deactivate?organizationId=" + ORG, null, ADMIN_KEY);
+            assertThat(reDeactivateOld.status()).isEqualTo(200);
+            assertThat(reDeactivateOld.body().get("membershipRevoked").asBoolean()).isFalse();
+
+            Resp deleteOld = deleteWithAdminKey(
+                    "/api/admin/doctors/" + firstDoctorId + "?organizationId=" + ORG, ADMIN_KEY);
+            assertThat(deleteOld.status()).isEqualTo(204);
+
+            Resp loginStillWorks = post("/api/clinics/" + SLUG + "/staff/auth/otp/verify",
+                    Map.of("phone", phone, "otp", "123456"), null);
+            assertThat(loginStillWorks.status()).isEqualTo(200);
+            assertThat(loginStillWorks.body().get("doctorId").asString()).isEqualTo(secondDoctorId.toString());
+        } finally {
+            if (secondDoctorId != null) {
+                admin.update("DELETE FROM doctors WHERE id = ?", secondDoctorId);
+            }
+            admin.update("DELETE FROM doctors WHERE id = ?", firstDoctorId);
+            admin.update("DELETE FROM memberships WHERE organization_id = ? AND staff_user_id = ?", ORG, staffUserId);
+        }
+
+        // 3. Default valid_from uses clinic timezone + injected clock (2026-12-23T02:00Z = 2026-12-22 in LA)
+        clock.fixAt(java.time.Instant.parse("2026-12-23T02:00:00Z"));
+        String laSlug = "la-clinic-" + UUID.randomUUID().toString().substring(0, 8);
+        Resp laClinic = postWithAdminKey("/api/admin/clinics", Map.of(
+                "slug", laSlug,
+                "name", "LA Dental",
+                "timezone", "America/Los_Angeles",
+                "currency", "USD",
+                "clinic", Map.of(
+                        "name", "LA Main",
+                        "addressLine", "100 Sunset Blvd",
+                        "city", "Los Angeles"),
+                "ownerDoctor", Map.of(
+                        "displayName", "Dr. Pacific",
+                        "availability", List.of(
+                                Map.of("weekday", 2, "startsAt", "09:00", "endsAt", "17:00")))), ADMIN_KEY);
+        assertThat(laClinic.status()).isEqualTo(201);
+        UUID laDoctorId = UUID.fromString(laClinic.body().get("doctor").get("doctorId").asString());
+        LocalDate validFrom = admin.queryForObject(
+                "SELECT valid_from FROM doctor_availability WHERE doctor_id = ?", LocalDate.class, laDoctorId);
+        assertThat(validFrom).isEqualTo(LocalDate.of(2026, 12, 22));
+    }
+
     private Resp onboardDoctor(UUID orgId, String displayName, String doctorType, UUID supervisorDoctorId,
             String phone, List<Map<String, Object>> availability) {
         var payload = new java.util.LinkedHashMap<String, Object>();
