@@ -367,6 +367,19 @@ public class AdminService {
                 throw ApiException.conflict("Staff email is already registered to another user.");
             }
 
+            boolean activeDoctorExists = jdbc.sql("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM doctors
+                        WHERE staff_user_id = :staffUserId AND is_active = TRUE
+                    )
+                    """)
+                    .param("staffUserId", staffUserId)
+                    .query(Boolean.class)
+                    .single();
+            if (activeDoctorExists) {
+                throw ApiException.conflict("An active doctor with this phone number already exists in this organization.");
+            }
+
             jdbc.sql("""
                     INSERT INTO memberships (organization_id, staff_user_id, role)
                     VALUES (:org, :staffUserId, CAST(:role AS staff_role))
