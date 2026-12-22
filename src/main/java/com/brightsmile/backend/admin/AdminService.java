@@ -1,5 +1,6 @@
 package com.brightsmile.backend.admin;
 
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -40,17 +41,19 @@ public class AdminService {
 
     private final JdbcClient jdbc;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
-    public AdminService(JdbcClient jdbc, ObjectMapper objectMapper) {
+    public AdminService(JdbcClient jdbc, ObjectMapper objectMapper, Clock clock) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
+        this.clock = clock;
     }
 
     @Transactional
     public OnboardClinicResponse onboardClinic(OnboardClinicRequest request) {
         String slug = request.slug().trim().toLowerCase(Locale.ROOT);
         String timezone = blankToDefault(request.timezone(), "Asia/Kolkata");
-        validateTimezone(timezone);
+        ZoneId orgZone = parseTimezone(timezone);
         String currency = blankToDefault(request.currency(), "INR").toUpperCase(Locale.ROOT);
         if (currency.length() != 3) {
             throw ApiException.badRequest("currency must be a 3-letter ISO code");
@@ -193,7 +196,7 @@ public class AdminService {
             ownerDoctor = insertDoctor(new OnboardDoctorRequest(
                     orgId, d.displayName(), "owner", null, d.phone(), d.email(), "owner",
                     d.calendarColor(), d.qualifications(), d.specialty(), d.registrationNumber(),
-                    d.experienceYears(), d.bio(), d.photoUrl(), avail, null));
+                    d.experienceYears(), d.bio(), d.photoUrl(), avail, null), orgZone);
         }
 
         return new OnboardClinicResponse(orgId, slug, request.name().trim(), clinicId, chairs, services, ownerDoctor);
@@ -202,15 +205,14 @@ public class AdminService {
     @Transactional
     public OnboardDoctorResponse onboardDoctor(OnboardDoctorRequest request) {
         UUID orgId = request.organizationId();
-        boolean orgExists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM organizations WHERE id = :org)")
+        ZoneId orgZone = jdbc.sql("SELECT timezone FROM organizations WHERE id = :org")
                 .param("org", orgId)
-                .query(Boolean.class)
-                .single();
-        if (!orgExists) {
-            throw ApiException.notFound("Organization not found.");
-        }
+                .query(String.class)
+                .optional()
+                .map(ZoneId::of)
+                .orElseThrow(() -> ApiException.notFound("Organization not found."));
         setOrgContext(orgId);
-        return insertDoctor(request);
+        return insertDoctor(request, orgZone);
     }
 
     @Transactional
@@ -335,7 +337,7 @@ public class AdminService {
         }
     }
 
-    private OnboardDoctorResponse insertDoctor(OnboardDoctorRequest request) {
+    private OnboardDoctorResponse insertDoctor(OnboardDoctorRequest request, ZoneId orgZone) {
         UUID orgId = request.organizationId();
         String doctorType = blankToDefault(request.doctorType(), "associate").toLowerCase(Locale.ROOT);
         if (!DOCTOR_TYPES.contains(doctorType)) {
@@ -458,7 +460,7 @@ public class AdminService {
                     }
                 }
                 int slotMinutes = a.slotMinutes() == null ? 30 : a.slotMinutes();
-                LocalDate validFrom = a.validFrom() == null ? LocalDate.now() : a.validFrom();
+                LocalDate validFrom = a.validFrom() == null ? LocalDate.now(clock.withZone(orgZone)) : a.validFrom();
                 try {
                     UUID availId = jdbc.sql("""
                             INSERT INTO doctor_availability (doctor_id, clinic_id, chair_id, weekday,
@@ -531,9 +533,9 @@ public class AdminService {
         }
     }
 
-    private static void validateTimezone(String timezone) {
+    private static ZoneId parseTimezone(String timezone) {
         try {
-            ZoneId.of(timezone);
+            return ZoneId.of(timezone);
         } catch (DateTimeException ex) {
             throw ApiException.badRequest("Invalid timezone: " + timezone);
         }
