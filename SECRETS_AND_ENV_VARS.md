@@ -68,13 +68,17 @@ Do this **before** merging your PR into `main`.
 ```bash
 export PROJECT_ID="eastern-haven-413610"
 export SECRET_NAME="MY_API_KEY"
-export SECRET_VALUE="<PASTE_REAL_PROD_VALUE_OR_RUN_openssl_rand_-hex_32>"
+
+# Read the secret interactively without echoing or saving it in shell history
+# (for a newly generated random key instead, pipe: openssl rand -hex 32 | tr -d '\n' | gcloud secrets create ...)
+read -r -s -p "Enter PROD secret value: " SECRET_VALUE && echo
 
 # 1. Create the secret in Secret Manager (no trailing newline)
 printf '%s' "${SECRET_VALUE}" | gcloud secrets create "${SECRET_NAME}" \
   --data-file=- \
   --replication-policy="automatic" \
   --project="${PROJECT_ID}"
+unset SECRET_VALUE
 
 # 2. Grant the PROD Cloud Run runtime service account access
 gcloud secrets add-iam-policy-binding "${SECRET_NAME}" \
@@ -116,13 +120,16 @@ Do this **before** merging your PR into `develop`.
    export PROJECT_ID="eastern-haven-413610"
    export ENV_VAR_NAME="MY_API_KEY"
    export DEV_SECRET_NAME="DEV_${ENV_VAR_NAME}"
-   export DEV_SECRET_VALUE="<PASTE_REAL_DEV_VALUE_OR_RUN_openssl_rand_-hex_32>"
 
-   # 1. Create the DEV secret in Secret Manager
+   # Read the secret interactively without echoing or saving it in shell history
+   read -r -s -p "Enter DEV secret value: " DEV_SECRET_VALUE && echo
+
+   # 1. Create the DEV secret in Secret Manager (no trailing newline)
    printf '%s' "${DEV_SECRET_VALUE}" | gcloud secrets create "${DEV_SECRET_NAME}" \
      --data-file=- \
      --replication-policy="automatic" \
      --project="${PROJECT_ID}"
+   unset DEV_SECRET_VALUE
 
    # 2. Grant the DEV Cloud Run runtime service account access
    gcloud secrets add-iam-policy-binding "${DEV_SECRET_NAME}" \
