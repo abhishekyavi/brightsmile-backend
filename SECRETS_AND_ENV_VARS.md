@@ -192,7 +192,7 @@ export SECRET_NAME="ADMIN_API_KEY"   # or DEV_ADMIN_API_KEY for DEV
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add "${SECRET_NAME}" \
   --data-file=- \
   --project="${PROJECT_ID}"
-# Retrieve the stored value later via Secret Manager UI or `gcloud secrets versions access latest --secret="${SECRET_NAME}"`
+# Retrieve the stored value later via Secret Manager UI or `gcloud secrets versions access latest --secret="${SECRET_NAME}" --project="${PROJECT_ID}"`
 
 # 2. Roll a new Cloud Run revision so running instances pick up :latest
 # For PROD:
