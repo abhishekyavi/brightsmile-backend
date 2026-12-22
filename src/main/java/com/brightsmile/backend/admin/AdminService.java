@@ -369,6 +369,7 @@ public class AdminService {
                         VALUES (:phone, CAST(:email AS citext), :fullName)
                         ON CONFLICT (phone) DO UPDATE
                         SET full_name = EXCLUDED.full_name,
+                            email = COALESCE(EXCLUDED.email, staff_users.email),
                             is_active = TRUE
                         RETURNING id
                         """)
