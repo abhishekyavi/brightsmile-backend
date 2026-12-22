@@ -186,13 +186,13 @@ Because both PROD and DEV reference `:latest`, rotating a secret requires no cod
 ```bash
 export PROJECT_ID="eastern-haven-413610"
 export SECRET_NAME="ADMIN_API_KEY"   # or DEV_ADMIN_API_KEY for DEV
-export NEW_VALUE=$(openssl rand -hex 32)
-echo "Save new value: ${NEW_VALUE}"
 
-# 1. Add a new version to Secret Manager
-printf '%s' "${NEW_VALUE}" | gcloud secrets versions add "${SECRET_NAME}" \
+# 1. Generate a new random secret and add it directly to Secret Manager without printing it to stdout
+# (to rotate to a specific third-party value instead, use `read -r -s` as in Part 1)
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add "${SECRET_NAME}" \
   --data-file=- \
   --project="${PROJECT_ID}"
+# Retrieve the stored value later via Secret Manager UI or `gcloud secrets versions access latest --secret="${SECRET_NAME}"`
 
 # 2. Roll a new Cloud Run revision so running instances pick up :latest
 # For PROD:
