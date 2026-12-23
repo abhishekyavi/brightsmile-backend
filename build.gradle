@@ -38,7 +38,7 @@ dependencies {
 	// Cloud SQL Java Connector: enables jdbc:postgresql:///<db>?cloudSqlInstance=... URLs so
 	// Cloud Run can reach Cloud SQL over its private/IAM-authenticated connector instead of a public IP.
 	// Only used when DB_URL (application-prod.yml) is set to that form; harmless otherwise.
-	runtimeOnly 'com.google.cloud.sql:postgres-socket-factory:1.19.1'
+	runtimeOnly 'com.google.cloud.sql:postgres-socket-factory:1.24.0'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-jdbc-test'

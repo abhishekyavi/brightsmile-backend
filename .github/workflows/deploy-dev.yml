@@ -18,7 +18,7 @@ env:
   GCP_REGION: asia-south1
   CLOUD_RUN_SERVICE: brightsmile-backend-dev
   IMAGE_NAME: brightsmile-backend-dev
-  CLOUDSQL_INSTANCE: eastern-haven-413610:asia-south1:free-trial-first-project
+  CLOUDSQL_INSTANCE: eastern-haven-413610:asia-south1:brightsmile-postgres
   DEV_RUNTIME_SERVICE_ACCOUNT: brightsmile-dev-run-sa@eastern-haven-413610.iam.gserviceaccount.com
 
 jobs:
