@@ -23,6 +23,11 @@ spring:
     # migration user differs from the runtime API user; otherwise reuse DB_USERNAME/DB_PASSWORD.
     user: ${FLYWAY_USER:${DB_USERNAME}}
     password: ${FLYWAY_PASSWORD:${DB_PASSWORD}}
+    # V1 and V2 were already applied manually via Cloud SQL Studio on the new instance, so there's
+    # no flyway_schema_history table yet. Baseline at version 2 so Flyway treats V1/V2 as already
+    # applied and only runs V3+ going forward. Remove once the history table exists on the new instance.
+    baseline-on-migrate: true
+    baseline-version: "2"
     # No db/demo seed data in production.
     locations: classpath:db/migration
 
