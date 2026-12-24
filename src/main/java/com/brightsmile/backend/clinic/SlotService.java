@@ -1,6 +1,7 @@
 package com.brightsmile.backend.clinic;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import com.brightsmile.backend.clinic.ClinicDtos.SlotGroup;
 import com.brightsmile.backend.clinic.ClinicDtos.SlotView;
 import com.brightsmile.backend.clinic.ClinicDtos.SlotsResponse;
+import com.brightsmile.backend.common.feature.FeatureService;
 import com.brightsmile.backend.common.tenant.TenantContext;
 import com.brightsmile.backend.common.web.ApiException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,11 +41,14 @@ public class SlotService {
 
     /** A bookable slot with everything needed to create the appointment. */
     public record FreeSlot(ZonedDateTime startsAt, ZonedDateTime endsAt, UUID doctorId, String doctorName,
-            UUID clinicId, UUID chairId, int durationMinutes, long pricePaise) {
+            UUID clinicId, String clinicName, UUID chairId, int durationMinutes, long pricePaise) {
     }
 
-    private record Session(UUID doctorId, String doctorName, UUID clinicId, UUID chairId, LocalTime startsAt,
-            LocalTime endsAt, int slotMinutes, int durationMinutes, long pricePaise) {
+    private record Session(UUID doctorId, String doctorName, UUID clinicId, String clinicName, UUID chairId,
+            LocalTime startsAt, LocalTime endsAt, int slotMinutes, int durationMinutes, long pricePaise) {
+    }
+
+    private record SlotKey(UUID clinicId, Instant start) {
     }
 
     private record Busy(UUID doctorId, UUID chairId, OffsetDateTime startsAt, OffsetDateTime endsAt) {
@@ -64,16 +69,18 @@ public class SlotService {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final FeatureService featureService;
 
-    public SlotService(JdbcClient jdbc, Clock clock) {
+    public SlotService(JdbcClient jdbc, Clock clock, FeatureService featureService) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.featureService = featureService;
     }
 
     @Transactional(readOnly = true)
-    public SlotsResponse slots(UUID serviceId, LocalDate date, UUID doctorId) {
+    public SlotsResponse slots(UUID serviceId, LocalDate date, UUID doctorId, UUID clinicId) {
         ServiceInfo service = service(serviceId);
-        List<FreeSlot> free = freeSlots(serviceId, service, date, doctorId);
+        List<FreeSlot> free = freeSlots(serviceId, service, date, doctorId, clinicId);
         Map<String, List<SlotView>> groups = new LinkedHashMap<>();
         groups.put("Morning", new ArrayList<>());
         groups.put("Afternoon", new ArrayList<>());
@@ -82,17 +89,18 @@ public class SlotService {
             LocalTime time = slot.startsAt().toLocalTime();
             String group = time.isBefore(AFTERNOON) ? "Morning" : time.isBefore(EVENING) ? "Afternoon" : "Evening";
             groups.get(group).add(new SlotView(slot.startsAt().toOffsetDateTime(), slot.endsAt().toOffsetDateTime(),
-                    LABEL.format(slot.startsAt()), slot.doctorId(), slot.doctorName(), slot.chairId()));
+                    LABEL.format(slot.startsAt()), slot.doctorId(), slot.doctorName(), slot.chairId(),
+                    slot.clinicId(), slot.clinicName()));
         }
         List<SlotGroup> result = groups.entrySet().stream().map(e -> new SlotGroup(e.getKey(), e.getValue())).toList();
         return new SlotsResponse(date, serviceId, service.durationMinutes(), free.size(), result);
     }
 
     /** The free slot starting exactly at startsAt, if there is one. Call inside the booking transaction. */
-    public Optional<FreeSlot> findSlot(UUID serviceId, OffsetDateTime startsAt, UUID doctorId) {
+    public Optional<FreeSlot> findSlot(UUID serviceId, OffsetDateTime startsAt, UUID doctorId, UUID clinicId) {
         ZoneId zone = TenantContext.require().zone();
         LocalDate date = startsAt.atZoneSameInstant(zone).toLocalDate();
-        return freeSlots(serviceId, service(serviceId), date, doctorId).stream()
+        return freeSlots(serviceId, service(serviceId), date, doctorId, clinicId).stream()
                 .filter(s -> s.startsAt().toInstant().equals(startsAt.toInstant()))
                 .findFirst();
     }
@@ -105,10 +113,10 @@ public class SlotService {
                 .orElseThrow(() -> ApiException.notFound("Service not found"));
     }
 
-    private List<FreeSlot> freeSlots(UUID serviceId, ServiceInfo service, LocalDate date, UUID doctorId) {
+    private List<FreeSlot> freeSlots(UUID serviceId, ServiceInfo service, LocalDate date, UUID doctorId, UUID clinicId) {
         ZoneId zone = TenantContext.require().zone();
         int weekday = date.getDayOfWeek().getValue();
-        List<Session> sessions = sessions(serviceId, service, date, weekday, doctorId);
+        List<Session> sessions = sessions(serviceId, service, date, weekday, doctorId, clinicId);
         if (sessions.isEmpty()) {
             return List.of();
         }
@@ -119,7 +127,7 @@ public class SlotService {
         List<OpenHours> hours = openHours(weekday);
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(zone);
 
-        Map<java.time.Instant, FreeSlot> byStart = new LinkedHashMap<>();
+        Map<SlotKey, FreeSlot> byKey = new LinkedHashMap<>();
         for (Session s : sessions) {
             ZonedDateTime sessionEnd = date.atTime(s.endsAt()).atZone(zone);
             for (ZonedDateTime start = date.atTime(s.startsAt()).atZone(zone);
@@ -127,7 +135,8 @@ public class SlotService {
                     start = start.plusMinutes(s.slotMinutes())) {
                 ZonedDateTime end = start.plusMinutes(s.durationMinutes());
                 ZonedDateTime from = start;
-                if (!start.isAfter(now) || byStart.containsKey(start.toInstant())
+                SlotKey key = new SlotKey(s.clinicId(), start.toInstant());
+                if (!start.isAfter(now) || byKey.containsKey(key)
                         || hours.stream().noneMatch(h -> h.covers(s.clinicId(), from, end))) {
                     continue;
                 }
@@ -135,19 +144,34 @@ public class SlotService {
                         || (s.chairId() != null && s.chairId().equals(b.chairId()))) && b.overlaps(from, end))
                         || leaves.stream().anyMatch(l -> s.doctorId().equals(l.doctorId()) && l.overlaps(from, end));
                 if (!taken) {
-                    byStart.put(start.toInstant(), new FreeSlot(start, end, s.doctorId(), s.doctorName(),
-                            s.clinicId(), s.chairId(), s.durationMinutes(), s.pricePaise()));
+                    byKey.put(key, new FreeSlot(start, end, s.doctorId(), s.doctorName(),
+                            s.clinicId(), s.clinicName(), s.chairId(), s.durationMinutes(), s.pricePaise()));
                 }
             }
         }
-        return byStart.values().stream().sorted(Comparator.comparing(FreeSlot::startsAt)).toList();
+        return byKey.values().stream()
+                .sorted(Comparator.comparing(FreeSlot::startsAt).thenComparing(FreeSlot::clinicName))
+                .toList();
     }
 
-    private List<Session> sessions(UUID serviceId, ServiceInfo service, LocalDate date, int weekday, UUID doctorId) {
+    private List<Session> sessions(UUID serviceId, ServiceInfo service, LocalDate date, int weekday, UUID doctorId,
+            UUID clinicId) {
         UUID organizationId = TenantContext.require().organizationId();
+        UUID effectiveClinicId = clinicId;
+        if (!featureService.isEnabled(organizationId, FeatureService.MULTI_BRANCH)) {
+            Optional<UUID> primary = featureService.primaryClinicId(organizationId);
+            if (primary.isEmpty()) {
+                return List.of();
+            }
+            if (clinicId != null && !clinicId.equals(primary.get())) {
+                return List.of();
+            }
+            effectiveClinicId = primary.get();
+        }
         String sql = """
-                SELECT da.doctor_id, d.display_name, da.clinic_id, da.chair_id, da.starts_at, da.ends_at,
-                       da.slot_minutes, COALESCE(ds.duration_minutes, :duration) AS duration_minutes,
+                SELECT da.doctor_id, d.display_name, da.clinic_id, c.name AS clinic_name, da.chair_id,
+                       da.starts_at, da.ends_at, da.slot_minutes,
+                       COALESCE(ds.duration_minutes, :duration) AS duration_minutes,
                        COALESCE(ds.price_paise, :price) AS price_paise
                 FROM doctor_availability da
                 JOIN doctors d ON d.id = da.doctor_id AND d.is_active
@@ -160,7 +184,10 @@ public class SlotService {
                   AND (da.chair_id IS NULL OR chr.is_active)
                   AND EXISTS (SELECT 1 FROM clinic_hours ch WHERE ch.clinic_id = da.clinic_id AND ch.weekday = :weekday)
                   AND NOT EXISTS (SELECT 1 FROM clinic_closures cc WHERE cc.clinic_id = da.clinic_id AND cc.closed_on = :date)
-                """ + (doctorId == null ? "" : "  AND d.id = :doctorId\n") + """
+                """
+                + (doctorId == null ? "" : "  AND d.id = :doctorId\n")
+                + (effectiveClinicId == null ? "" : "  AND da.clinic_id = :clinicId\n")
+                + """
                 ORDER BY CASE d.doctor_type WHEN 'owner' THEN 0 ELSE 1 END, d.display_name, da.starts_at
                 """;
         JdbcClient.StatementSpec spec = jdbc.sql(sql)
@@ -173,10 +200,14 @@ public class SlotService {
         if (doctorId != null) {
             spec = spec.param("doctorId", doctorId);
         }
+        if (effectiveClinicId != null) {
+            spec = spec.param("clinicId", effectiveClinicId);
+        }
         return spec.query((rs, n) -> new Session(rs.getObject("doctor_id", UUID.class), rs.getString("display_name"),
-                rs.getObject("clinic_id", UUID.class), rs.getObject("chair_id", UUID.class),
-                rs.getObject("starts_at", LocalTime.class), rs.getObject("ends_at", LocalTime.class),
-                rs.getInt("slot_minutes"), rs.getInt("duration_minutes"), rs.getLong("price_paise")))
+                rs.getObject("clinic_id", UUID.class), rs.getString("clinic_name"),
+                rs.getObject("chair_id", UUID.class), rs.getObject("starts_at", LocalTime.class),
+                rs.getObject("ends_at", LocalTime.class), rs.getInt("slot_minutes"), rs.getInt("duration_minutes"),
+                rs.getLong("price_paise")))
                 .list();
     }
 

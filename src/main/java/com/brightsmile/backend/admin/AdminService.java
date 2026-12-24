@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.brightsmile.backend.admin.AdminDtos.AddClinicLocationResponse;
 import com.brightsmile.backend.admin.AdminDtos.AvailabilityInput;
 import com.brightsmile.backend.admin.AdminDtos.ChairRef;
 import com.brightsmile.backend.admin.AdminDtos.ClinicHoursInput;
@@ -27,6 +28,7 @@ import com.brightsmile.backend.admin.AdminDtos.OnboardDoctorResponse;
 import com.brightsmile.backend.admin.AdminDtos.ServiceInput;
 import com.brightsmile.backend.admin.AdminDtos.ServiceRef;
 import com.brightsmile.backend.auth.PhoneNumbers;
+import com.brightsmile.backend.common.feature.FeatureService;
 import com.brightsmile.backend.common.web.ApiException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,14 +42,18 @@ public class AdminService {
     private static final Set<String> DOCTOR_TYPES = Set.of("owner", "associate", "junior", "consultant");
     private static final Set<String> STAFF_ROLES = Set.of("owner", "doctor", "receptionist", "assistant");
 
+    private static final String MULTI_BRANCH_FORBIDDEN = "Multi-branch is a premium feature.";
+
     private final JdbcClient jdbc;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final FeatureService featureService;
 
-    public AdminService(JdbcClient jdbc, ObjectMapper objectMapper, Clock clock) {
+    public AdminService(JdbcClient jdbc, ObjectMapper objectMapper, Clock clock, FeatureService featureService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.featureService = featureService;
     }
 
     @Transactional
@@ -93,7 +99,87 @@ public class AdminService {
                 .param("org", orgId)
                 .update();
 
-        ClinicLocationInput loc = request.clinic();
+        CreatedLocation created = insertClinicLocation(orgId, request.clinic(), timezone);
+        UUID clinicId = created.clinicId();
+        List<ChairRef> chairs = created.chairs();
+
+        List<ServiceRef> services = new ArrayList<>();
+        if (request.services() != null) {
+            int idx = 1;
+            for (ServiceInput s : request.services()) {
+                String code = s.code().trim().toLowerCase(Locale.ROOT);
+                int sortOrder = s.sortOrder() == null ? idx : s.sortOrder();
+                int defaultSittings = s.defaultSittings() == null ? 1 : s.defaultSittings();
+                try {
+                    UUID serviceId = jdbc.sql("""
+                            INSERT INTO services (organization_id, code, name, category, description,
+                                                  duration_minutes, price_paise, default_sittings, sort_order)
+                            VALUES (:org, :code, :name, :category, :description, :duration, :price, :sittings, :sort)
+                            RETURNING id
+                            """)
+                            .param("org", orgId)
+                            .param("code", code)
+                            .param("name", s.name().trim())
+                            .param("category", trimOrNull(s.category()))
+                            .param("description", trimOrNull(s.description()))
+                            .param("duration", s.durationMinutes())
+                            .param("price", s.pricePaise())
+                            .param("sittings", defaultSittings)
+                            .param("sort", sortOrder)
+                            .query(UUID.class)
+                            .single();
+                    services.add(new ServiceRef(serviceId, code, s.name().trim()));
+                } catch (DataIntegrityViolationException ex) {
+                    throw ApiException.conflict("Duplicate service code '" + code + "'.");
+                }
+                idx++;
+            }
+        }
+
+        OnboardDoctorResponse ownerDoctor = null;
+        if (request.ownerDoctor() != null) {
+            ClinicOwnerDoctorInput d = request.ownerDoctor();
+            UUID defaultChairId = chairs.isEmpty() ? null : chairs.getFirst().id();
+            List<AvailabilityInput> avail = d.availability() == null ? List.of() : d.availability().stream()
+                    .map(a -> new AvailabilityInput(
+                            a.clinicId() == null ? clinicId : a.clinicId(),
+                            a.chairId() == null ? defaultChairId : a.chairId(),
+                            a.weekday(), a.startsAt(), a.endsAt(), a.slotMinutes(), a.validFrom()))
+                    .toList();
+            ownerDoctor = insertDoctor(new OnboardDoctorRequest(
+                    orgId, d.displayName(), "owner", null, d.phone(), d.email(), "owner",
+                    d.calendarColor(), d.qualifications(), d.specialty(), d.registrationNumber(),
+                    d.experienceYears(), d.bio(), d.photoUrl(), avail, null), orgZone);
+        }
+
+        return new OnboardClinicResponse(orgId, slug, request.name().trim(), clinicId, chairs, services, ownerDoctor);
+    }
+
+    @Transactional
+    public AddClinicLocationResponse addClinicLocation(UUID organizationId, ClinicLocationInput request) {
+        String timezone = jdbc.sql("SELECT timezone FROM organizations WHERE id = :org")
+                .param("org", organizationId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> ApiException.notFound("Organization not found."));
+        setOrgContext(organizationId);
+        CreatedLocation created = insertClinicLocation(organizationId, request, timezone);
+        return new AddClinicLocationResponse(organizationId, created.clinicId(), request.name().trim(), created.chairs());
+    }
+
+    private record CreatedLocation(UUID clinicId, List<ChairRef> chairs) {
+    }
+
+    private CreatedLocation insertClinicLocation(UUID orgId, ClinicLocationInput loc, String timezone) {
+        boolean hasExistingClinic = jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM clinics WHERE organization_id = :org)")
+                .param("org", orgId)
+                .query(Boolean.class)
+                .single();
+        if (hasExistingClinic && !featureService.isEnabled(orgId, FeatureService.MULTI_BRANCH)) {
+            throw ApiException.forbidden(MULTI_BRANCH_FORBIDDEN);
+        }
+
         UUID clinicId = jdbc.sql("""
                 INSERT INTO clinics (organization_id, name, address_line, city, pincode, phone, latitude, longitude, timezone)
                 VALUES (:org, :name, :addressLine, :city, :pincode, :phone, :lat, :lng, :timezone)
@@ -148,56 +234,7 @@ public class AdminService {
             }
         }
 
-        List<ServiceRef> services = new ArrayList<>();
-        if (request.services() != null) {
-            int idx = 1;
-            for (ServiceInput s : request.services()) {
-                String code = s.code().trim().toLowerCase(Locale.ROOT);
-                int sortOrder = s.sortOrder() == null ? idx : s.sortOrder();
-                int defaultSittings = s.defaultSittings() == null ? 1 : s.defaultSittings();
-                try {
-                    UUID serviceId = jdbc.sql("""
-                            INSERT INTO services (organization_id, code, name, category, description,
-                                                  duration_minutes, price_paise, default_sittings, sort_order)
-                            VALUES (:org, :code, :name, :category, :description, :duration, :price, :sittings, :sort)
-                            RETURNING id
-                            """)
-                            .param("org", orgId)
-                            .param("code", code)
-                            .param("name", s.name().trim())
-                            .param("category", trimOrNull(s.category()))
-                            .param("description", trimOrNull(s.description()))
-                            .param("duration", s.durationMinutes())
-                            .param("price", s.pricePaise())
-                            .param("sittings", defaultSittings)
-                            .param("sort", sortOrder)
-                            .query(UUID.class)
-                            .single();
-                    services.add(new ServiceRef(serviceId, code, s.name().trim()));
-                } catch (DataIntegrityViolationException ex) {
-                    throw ApiException.conflict("Duplicate service code '" + code + "'.");
-                }
-                idx++;
-            }
-        }
-
-        OnboardDoctorResponse ownerDoctor = null;
-        if (request.ownerDoctor() != null) {
-            ClinicOwnerDoctorInput d = request.ownerDoctor();
-            UUID defaultChairId = chairs.isEmpty() ? null : chairs.getFirst().id();
-            List<AvailabilityInput> avail = d.availability() == null ? List.of() : d.availability().stream()
-                    .map(a -> new AvailabilityInput(
-                            a.clinicId() == null ? clinicId : a.clinicId(),
-                            a.chairId() == null ? defaultChairId : a.chairId(),
-                            a.weekday(), a.startsAt(), a.endsAt(), a.slotMinutes(), a.validFrom()))
-                    .toList();
-            ownerDoctor = insertDoctor(new OnboardDoctorRequest(
-                    orgId, d.displayName(), "owner", null, d.phone(), d.email(), "owner",
-                    d.calendarColor(), d.qualifications(), d.specialty(), d.registrationNumber(),
-                    d.experienceYears(), d.bio(), d.photoUrl(), avail, null), orgZone);
-        }
-
-        return new OnboardClinicResponse(orgId, slug, request.name().trim(), clinicId, chairs, services, ownerDoctor);
+        return new CreatedLocation(clinicId, chairs);
     }
 
     @Transactional
@@ -433,6 +470,8 @@ public class AdminService {
 
         List<UUID> availabilityIds = new ArrayList<>();
         if (request.availability() != null) {
+            boolean multiBranchEnabled = featureService.isEnabled(orgId, FeatureService.MULTI_BRANCH);
+            UUID primaryClinicId = multiBranchEnabled ? null : featureService.primaryClinicId(orgId).orElse(null);
             for (AvailabilityInput a : request.availability()) {
                 if (a.clinicId() == null) {
                     throw ApiException.badRequest("clinicId is required for each availability row.");
@@ -448,6 +487,9 @@ public class AdminService {
                         .single();
                 if (!clinicExists) {
                     throw ApiException.notFound("Clinic location not found in this organization.");
+                }
+                if (!multiBranchEnabled && primaryClinicId != null && !primaryClinicId.equals(a.clinicId())) {
+                    throw ApiException.forbidden(MULTI_BRANCH_FORBIDDEN);
                 }
                 if (a.chairId() != null) {
                     boolean chairBelongs = jdbc.sql("""

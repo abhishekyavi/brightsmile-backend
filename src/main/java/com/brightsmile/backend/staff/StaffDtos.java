@@ -68,6 +68,9 @@ public final class StaffDtos {
             List<String> alerts) {
     }
 
+    public record StaffClinicLocationRef(UUID id, String name, String city) {
+    }
+
     public record StaffAppointmentView(
             UUID id,
             String bookingCode,
@@ -80,6 +83,7 @@ public final class StaffDtos {
             StaffServiceRef service,
             StaffDoctorRef doctor,
             StaffPatientRef patient,
+            StaffClinicLocationRef clinic,
             boolean isFirstVisit) {
     }
 
@@ -104,6 +108,7 @@ public final class StaffDtos {
             StaffServiceRef service,
             StaffDoctorRef doctor,
             StaffPatientRef patient,
+            StaffClinicLocationRef clinic,
             boolean isFirstVisit,
             List<RecentVisitRef> recentVisits) {
     }

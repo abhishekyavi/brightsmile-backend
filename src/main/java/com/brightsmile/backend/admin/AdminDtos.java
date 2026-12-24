@@ -129,6 +129,13 @@ public final class AdminDtos {
             OnboardDoctorResponse doctor) {
     }
 
+    public record AddClinicLocationResponse(
+            UUID organizationId,
+            UUID clinicId,
+            String name,
+            List<ChairRef> chairs) {
+    }
+
     public record OnboardDoctorResponse(
             UUID doctorId,
             UUID organizationId,
