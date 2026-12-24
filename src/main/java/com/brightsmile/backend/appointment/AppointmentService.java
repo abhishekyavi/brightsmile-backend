@@ -120,19 +120,20 @@ public class AppointmentService {
     public AppointmentView reschedule(UUID accountId, UUID appointmentId, OffsetDateTime startsAt, UUID doctorId,
             UUID clinicId) {
         Locked old = cancelOwned(accountId, appointmentId, "Rescheduled by patient");
-        UUID id = insert(accountId, old.patientId(), old.serviceId(), doctorId, clinicId, startsAt, old.visitType(),
-                old.concern(), appointmentId);
+        UUID targetClinicId = clinicId != null ? clinicId : old.clinicId();
+        UUID id = insert(accountId, old.patientId(), old.serviceId(), doctorId, targetClinicId, startsAt,
+                old.visitType(), old.concern(), appointmentId);
         return get(accountId, id);
     }
 
-    private record Locked(UUID patientId, UUID serviceId, String visitType, String concern) {
+    private record Locked(UUID patientId, UUID serviceId, UUID clinicId, String visitType, String concern) {
     }
 
     private Locked cancelOwned(UUID accountId, UUID appointmentId, String reason) {
         record Row(String status, OffsetDateTime startsAt, Locked locked) {
         }
         Row row = jdbc.sql("""
-                SELECT a.status::text AS status, a.starts_at, a.patient_id, a.service_id,
+                SELECT a.status::text AS status, a.starts_at, a.patient_id, a.service_id, a.clinic_id,
                        a.visit_type::text AS visit_type, a.concern
                 FROM appointments a
                 JOIN patients p ON p.id = a.patient_id AND p.account_id = :account
@@ -143,7 +144,8 @@ public class AppointmentService {
                 .param("id", appointmentId)
                 .query((rs, n) -> new Row(rs.getString("status"), rs.getObject("starts_at", OffsetDateTime.class),
                         new Locked(rs.getObject("patient_id", UUID.class), rs.getObject("service_id", UUID.class),
-                                rs.getString("visit_type"), rs.getString("concern"))))
+                                rs.getObject("clinic_id", UUID.class), rs.getString("visit_type"),
+                                rs.getString("concern"))))
                 .optional()
                 .orElseThrow(() -> ApiException.notFound("Appointment not found"));
         if (!"scheduled".equals(row.status()) || !row.startsAt().isAfter(now())) {
