@@ -76,6 +76,6 @@ public class MeAppointmentController {
     @Operation(summary = "Move a booking to a new time; 409 and no change if the new time is taken")
     public AppointmentView reschedule(@PathVariable String slug, @AuthenticationPrincipal UUID accountId,
             @PathVariable UUID id, @Valid @RequestBody RescheduleRequest body) {
-        return appointmentService.reschedule(accountId, id, body.startsAt(), body.doctorId());
+        return appointmentService.reschedule(accountId, id, body.startsAt(), body.doctorId(), body.clinicId());
     }
 }

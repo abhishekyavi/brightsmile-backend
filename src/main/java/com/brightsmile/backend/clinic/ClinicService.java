@@ -15,6 +15,7 @@ import com.brightsmile.backend.clinic.ClinicDtos.DoctorView;
 import com.brightsmile.backend.clinic.ClinicDtos.Location;
 import com.brightsmile.backend.clinic.ClinicDtos.OpeningHours;
 import com.brightsmile.backend.clinic.ClinicDtos.ServiceView;
+import com.brightsmile.backend.common.feature.FeatureService;
 import com.brightsmile.backend.common.tenant.TenantContext;
 import com.brightsmile.backend.common.web.ApiException;
 import com.brightsmile.backend.common.web.Money;
@@ -28,10 +29,12 @@ public class ClinicService {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final FeatureService featureService;
 
-    public ClinicService(JdbcClient jdbc, Clock clock) {
+    public ClinicService(JdbcClient jdbc, Clock clock, FeatureService featureService) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.featureService = featureService;
     }
 
     public ClinicInfo clinicInfo() {
@@ -43,10 +46,12 @@ public class ClinicService {
                 .query((rs, n) -> new Org(rs.getString("app_name"), rs.getString("currency")))
                 .single();
         LocalDate today = LocalDate.now(clock.withZone(tenant.zone()));
-        List<Location> locations = jdbc.sql("""
+        boolean multiBranch = featureService.isEnabled(tenant.organizationId(), FeatureService.MULTI_BRANCH);
+        String locationSql = """
                 SELECT id, name, address_line, city, pincode, phone, latitude, longitude
-                FROM clinics WHERE is_active ORDER BY created_at, name
-                """)
+                FROM clinics WHERE is_active ORDER BY created_at ASC, id ASC
+                """ + (multiBranch ? "" : " LIMIT 1");
+        List<Location> locations = jdbc.sql(locationSql)
                 .query((rs, n) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     return new Location(id, rs.getString("name"), rs.getString("address_line"), rs.getString("city"),

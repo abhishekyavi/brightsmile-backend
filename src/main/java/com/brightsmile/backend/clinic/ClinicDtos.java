@@ -42,6 +42,6 @@ public final class ClinicDtos {
     }
 
     public record SlotView(OffsetDateTime startsAt, OffsetDateTime endsAt, String label, UUID doctorId,
-            String doctorName, UUID chairId) {
+            String doctorName, UUID chairId, UUID clinicId, String clinicName) {
     }
 }

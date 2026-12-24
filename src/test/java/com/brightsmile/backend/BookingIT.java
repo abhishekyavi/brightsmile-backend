@@ -17,6 +17,7 @@ import java.util.concurrent.Future;
 import com.brightsmile.backend.appointment.AppointmentDtos.BookRequest;
 import com.brightsmile.backend.appointment.AppointmentService;
 import com.brightsmile.backend.clinic.SlotService;
+import com.brightsmile.backend.common.feature.FeatureService;
 import com.brightsmile.backend.common.tenant.CodeGenerator;
 import com.brightsmile.backend.common.tenant.TenantContext;
 import com.brightsmile.backend.common.web.ApiException;
@@ -322,11 +323,11 @@ class BookingIT extends IntegrationTestBase {
             JdbcClient superuserJdbc = JdbcClient.create(admin);
             ZonedDateTime slotStart = date.atTime(10, 0).atZone(IST);
             ZonedDateTime slotEnd = slotStart.plusMinutes(30);
-            SlotService foreignSlotService = new SlotService(superuserJdbc, clock) {
+            SlotService foreignSlotService = new SlotService(superuserJdbc, clock, new FeatureService(superuserJdbc)) {
                 @Override
-                public Optional<FreeSlot> findSlot(UUID serviceId, OffsetDateTime startsAt, UUID doctorId) {
+                public Optional<FreeSlot> findSlot(UUID serviceId, OffsetDateTime startsAt, UUID doctorId, UUID clinicId) {
                     return Optional.of(new FreeSlot(slotStart, slotEnd, corruptedDoctorId,
-                            "Dr. Corrupted Clinic", foreignClinicId, null, 30, 50000));
+                            "Dr. Corrupted Clinic", foreignClinicId, "Other Clinic", null, 30, 50000));
                 }
             };
             AppointmentService directService = new AppointmentService(
@@ -334,7 +335,7 @@ class BookingIT extends IntegrationTestBase {
 
             TenantContext.set(new TenantContext.Tenant(ORG, SLUG, "BrightSmile Dental Care", IST, "BS", "P"));
             try {
-                BookRequest req = new BookRequest(patientId, CONSULTATION, corruptedDoctorId,
+                BookRequest req = new BookRequest(patientId, CONSULTATION, corruptedDoctorId, null,
                         slotStart.toOffsetDateTime(), "first_visit", null);
                 assertThatThrownBy(() -> directService.book(accountId, req))
                         .isInstanceOf(ApiException.class)

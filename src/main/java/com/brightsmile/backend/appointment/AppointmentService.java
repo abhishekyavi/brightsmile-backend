@@ -79,8 +79,8 @@ public class AppointmentService {
         if (!ownsPatient) {
             throw ApiException.notFound("Patient not found");
         }
-        UUID id = insert(accountId, request.patientId(), request.serviceId(), request.doctorId(), request.startsAt(),
-                request.visitType(), request.concern(), null);
+        UUID id = insert(accountId, request.patientId(), request.serviceId(), request.doctorId(), request.clinicId(),
+                request.startsAt(), request.visitType(), request.concern(), null);
         return get(accountId, id);
     }
 
@@ -117,9 +117,10 @@ public class AppointmentService {
      * whole transaction rolls back and the old booking is left exactly as it was.
      */
     @Transactional
-    public AppointmentView reschedule(UUID accountId, UUID appointmentId, OffsetDateTime startsAt, UUID doctorId) {
+    public AppointmentView reschedule(UUID accountId, UUID appointmentId, OffsetDateTime startsAt, UUID doctorId,
+            UUID clinicId) {
         Locked old = cancelOwned(accountId, appointmentId, "Rescheduled by patient");
-        UUID id = insert(accountId, old.patientId(), old.serviceId(), doctorId, startsAt, old.visitType(),
+        UUID id = insert(accountId, old.patientId(), old.serviceId(), doctorId, clinicId, startsAt, old.visitType(),
                 old.concern(), appointmentId);
         return get(accountId, id);
     }
@@ -160,12 +161,12 @@ public class AppointmentService {
         return row.locked();
     }
 
-    private UUID insert(UUID accountId, UUID patientId, UUID serviceId, UUID doctorId, OffsetDateTime startsAt,
-            String visitType, String concern, UUID rescheduledFromId) {
+    private UUID insert(UUID accountId, UUID patientId, UUID serviceId, UUID doctorId, UUID clinicId,
+            OffsetDateTime startsAt, String visitType, String concern, UUID rescheduledFromId) {
         if (!startsAt.isAfter(now())) {
             throw ApiException.badRequest("Pick a time in the future");
         }
-        FreeSlot slot = slotService.findSlot(serviceId, startsAt, doctorId)
+        FreeSlot slot = slotService.findSlot(serviceId, startsAt, doctorId, clinicId)
                 .orElseThrow(() -> ApiException.conflict(SLOT_TAKEN));
         // Lock the patient so two parallel requests cannot both pass the overlap check below.
         jdbc.sql("SELECT id FROM patients WHERE id = :patient FOR UPDATE").param("patient", patientId).query(UUID.class).single();

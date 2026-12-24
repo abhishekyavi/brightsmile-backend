@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.brightsmile.backend.clinic.SlotService;
+import com.brightsmile.backend.common.feature.FeatureService;
 import com.brightsmile.backend.common.tenant.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -128,10 +129,11 @@ class SlotIT extends IntegrationTestBase {
             assertThat(resp.body().get("totalAvailable").asInt()).isZero();
 
             // Also verify explicit organization_id filtering works even when RLS is bypassed (superuser connection).
-            SlotService superuserSlots = new SlotService(JdbcClient.create(admin), clock);
+            JdbcClient superuserJdbc = JdbcClient.create(admin);
+            SlotService superuserSlots = new SlotService(superuserJdbc, clock, new FeatureService(superuserJdbc));
             TenantContext.set(new TenantContext.Tenant(ORG, SLUG, "BrightSmile Dental Care", IST, "BS", "P"));
             try {
-                assertThat(superuserSlots.slots(CONSULTATION, date, corruptedDoctorId).totalAvailable()).isZero();
+                assertThat(superuserSlots.slots(CONSULTATION, date, corruptedDoctorId, null).totalAvailable()).isZero();
             } finally {
                 TenantContext.clear();
             }

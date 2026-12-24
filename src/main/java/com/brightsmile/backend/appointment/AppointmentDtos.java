@@ -16,6 +16,7 @@ public final class AppointmentDtos {
             @NotNull(message = "patientId is required") UUID patientId,
             @NotNull(message = "serviceId is required") UUID serviceId,
             UUID doctorId,
+            UUID clinicId,
             @NotNull(message = "startsAt is required") OffsetDateTime startsAt,
             @NotNull(message = "visitType is required") @Pattern(regexp = "first_visit|follow_up", message = "visitType must be first_visit or follow_up") String visitType,
             @Size(max = 500, message = "Concern is too long") String concern) {
@@ -26,7 +27,8 @@ public final class AppointmentDtos {
 
     public record RescheduleRequest(
             @NotNull(message = "startsAt is required") OffsetDateTime startsAt,
-            UUID doctorId) {
+            UUID doctorId,
+            UUID clinicId) {
     }
 
     public record AppointmentView(
