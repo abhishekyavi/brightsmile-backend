@@ -440,18 +440,26 @@ public class AdminService {
                 if (!a.endsAt().isAfter(a.startsAt())) {
                     throw ApiException.badRequest("Availability endsAt must be after startsAt.");
                 }
-                boolean clinicExists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM clinics WHERE id = :id)")
+                boolean clinicExists = jdbc.sql(
+                                "SELECT EXISTS (SELECT 1 FROM clinics WHERE id = :id AND organization_id = :orgId)")
                         .param("id", a.clinicId())
+                        .param("orgId", orgId)
                         .query(Boolean.class)
                         .single();
                 if (!clinicExists) {
                     throw ApiException.notFound("Clinic location not found in this organization.");
                 }
                 if (a.chairId() != null) {
-                    boolean chairBelongs = jdbc.sql(
-                                    "SELECT EXISTS (SELECT 1 FROM chairs WHERE id = :chairId AND clinic_id = :clinicId)")
+                    boolean chairBelongs = jdbc.sql("""
+                                    SELECT EXISTS (
+                                        SELECT 1 FROM chairs ch
+                                        JOIN clinics c ON c.id = ch.clinic_id
+                                        WHERE ch.id = :chairId AND ch.clinic_id = :clinicId AND c.organization_id = :orgId
+                                    )
+                                    """)
                             .param("chairId", a.chairId())
                             .param("clinicId", a.clinicId())
+                            .param("orgId", orgId)
                             .query(Boolean.class)
                             .single();
                     if (!chairBelongs) {

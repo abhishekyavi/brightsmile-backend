@@ -4,7 +4,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import com.brightsmile.backend.clinic.SlotService;
+import com.brightsmile.backend.common.tenant.TenantContext;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -103,5 +106,38 @@ class SlotIT extends IntegrationTestBase {
         assertThat(post("/api/clinics/" + SLUG + "/me/appointments/" + id + "/cancel", null, token).status()).isEqualTo(200);
         assertThat(slotStarts(slots(date, CONSULTATION).body())).contains(at(date, 10, 0));
         assertThat(slotStarts(slots(date, ROOT_CANAL).body())).contains(at(date, 9, 0));
+    }
+
+    @Test
+    void slotsIgnoreAvailabilityPointingAtForeignOrgClinic() {
+        LocalDate date = nextWeekday();
+        UUID corruptedDoctorId = UUID.fromString("44444444-4444-4444-4444-444444444498");
+        UUID foreignClinicId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
+        admin.update("""
+                INSERT INTO doctors (id, organization_id, display_name, doctor_type)
+                VALUES (?, ?, 'Dr. Foreign Clinic Avail', 'associate')
+                """, corruptedDoctorId, ORG);
+        admin.update("""
+                INSERT INTO doctor_availability (doctor_id, clinic_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+                VALUES (?, ?, ?, TIME '10:00', TIME '18:00', 30, DATE '2026-01-01')
+                """, corruptedDoctorId, foreignClinicId, date.getDayOfWeek().getValue());
+        try {
+            Resp resp = get("/api/clinics/" + SLUG + "/slots?serviceId=" + CONSULTATION
+                    + "&date=" + date + "&doctorId=" + corruptedDoctorId, null);
+            assertThat(resp.status()).isEqualTo(200);
+            assertThat(resp.body().get("totalAvailable").asInt()).isZero();
+
+            // Also verify explicit organization_id filtering works even when RLS is bypassed (superuser connection).
+            SlotService superuserSlots = new SlotService(JdbcClient.create(admin), clock);
+            TenantContext.set(new TenantContext.Tenant(ORG, SLUG, "BrightSmile Dental Care", IST, "BS", "P"));
+            try {
+                assertThat(superuserSlots.slots(CONSULTATION, date, corruptedDoctorId).totalAvailable()).isZero();
+            } finally {
+                TenantContext.clear();
+            }
+        } finally {
+            admin.update("DELETE FROM doctor_availability WHERE doctor_id = ?", corruptedDoctorId);
+            admin.update("DELETE FROM doctors WHERE id = ?", corruptedDoctorId);
+        }
     }
 }
