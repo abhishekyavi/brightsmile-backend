@@ -121,6 +121,8 @@ jobs:
             DB_URL=DEV_DB_URL:latest
             DB_USERNAME=DEV_DB_USERNAME:latest
             DB_PASSWORD=DEV_DB_PASSWORD:latest
+            FLYWAY_USER=DEV_FLYWAY_USER:latest
+            FLYWAY_PASSWORD=DEV_FLYWAY_PASSWORD:latest
             JWT_SECRET=DEV_JWT_SECRET:latest
             CORS_ALLOWED_ORIGIN_PATTERNS=DEV_CORS_ALLOWED_ORIGIN_PATTERNS:latest
             ADMIN_API_KEY=DEV_ADMIN_API_KEY:latest
