@@ -19,6 +19,7 @@ class AdminIT extends IntegrationTestBase {
     private static final UUID BRIGHTSMILE_CLINIC = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID BRIGHTSMILE_CHAIR_2 = UUID.fromString("33333333-3333-3333-3333-333333333332");
     private static final UUID OTHER_ORG = UUID.fromString("c1000000-0000-0000-0000-000000000001");
+    private static final UUID OTHER_CLINIC = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
 
     @Test
     void adminEndpointsRequireValidAdminKey() {
@@ -399,6 +400,39 @@ class AdminIT extends IntegrationTestBase {
         LocalDate validFrom = admin.queryForObject(
                 "SELECT valid_from FROM doctor_availability WHERE doctor_id = ?", LocalDate.class, laDoctorId);
         assertThat(validFrom).isEqualTo(LocalDate.of(2026, 12, 22));
+    }
+
+    @Test
+    void onboardDoctorRejectsForeignOrgClinicAndChair() {
+        int weekday = nextWeekday().getDayOfWeek().getValue();
+
+        // Availability pointing at another organization's clinic -> 404
+        Resp foreignClinic = onboardDoctor(ORG, "Dr. Foreign Clinic", "associate", null, null, List.of(
+                Map.of("clinicId", OTHER_CLINIC, "weekday", weekday, "startsAt", "10:00", "endsAt", "14:00")));
+        assertThat(foreignClinic.status()).isEqualTo(404);
+        assertThat(foreignClinic.body().get("detail").asString())
+                .isEqualTo("Clinic location not found in this organization.");
+        assertThat(admin.queryForObject(
+                "SELECT COUNT(*) FROM doctors WHERE organization_id = ? AND display_name = 'Dr. Foreign Clinic'",
+                Integer.class, ORG)).isZero();
+
+        // Availability with valid clinicId but a chair belonging to another organization's clinic -> 400
+        UUID foreignChairId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000099");
+        admin.update("""
+                INSERT INTO chairs (id, clinic_id, name)
+                VALUES (?, ?, 'Foreign Chair 1')
+                ON CONFLICT (id) DO NOTHING
+                """, foreignChairId, OTHER_CLINIC);
+        try {
+            Resp foreignChair = onboardDoctor(ORG, "Dr. Foreign Chair", "associate", null, null, List.of(
+                    Map.of("clinicId", BRIGHTSMILE_CLINIC, "chairId", foreignChairId,
+                            "weekday", weekday, "startsAt", "10:00", "endsAt", "14:00")));
+            assertThat(foreignChair.status()).isEqualTo(400);
+            assertThat(foreignChair.body().get("detail").asString())
+                    .isEqualTo("Chair does not belong to the specified clinic.");
+        } finally {
+            admin.update("DELETE FROM chairs WHERE id = ?", foreignChairId);
+        }
     }
 
     private Resp onboardDoctor(UUID orgId, String displayName, String doctorType, UUID supervisorDoctorId,

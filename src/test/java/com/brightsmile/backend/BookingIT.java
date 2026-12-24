@@ -1,9 +1,12 @@
 package com.brightsmile.backend;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -11,10 +14,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import com.brightsmile.backend.appointment.AppointmentDtos.BookRequest;
+import com.brightsmile.backend.appointment.AppointmentService;
+import com.brightsmile.backend.clinic.SlotService;
+import com.brightsmile.backend.common.tenant.CodeGenerator;
+import com.brightsmile.backend.common.tenant.TenantContext;
+import com.brightsmile.backend.common.web.ApiException;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BookingIT extends IntegrationTestBase {
 
@@ -275,6 +287,70 @@ class BookingIT extends IntegrationTestBase {
         Resp otherPatient = post(other + "/me/patients", Map.of("fullName", "Shared Login"), token);
         assertThat(otherPatient.status()).isEqualTo(201);
         assertThat(get("/api/clinics/" + SLUG + "/me/patients", token).body().size()).isEqualTo(1);
+    }
+
+    @Test
+    void bookingWithCorruptedForeignOrgAvailabilityReturns409Not500() {
+        LocalDate date = nextWeekday();
+        UUID corruptedDoctorId = UUID.fromString("44444444-4444-4444-4444-444444444499");
+        UUID foreignClinicId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
+        admin.update("""
+                INSERT INTO doctors (id, organization_id, display_name, doctor_type)
+                VALUES (?, ?, 'Dr. Corrupted Clinic', 'associate')
+                """, corruptedDoctorId, ORG);
+        admin.update("""
+                INSERT INTO doctor_availability (doctor_id, clinic_id, weekday, starts_at, ends_at, slot_minutes, valid_from)
+                VALUES (?, ?, ?, TIME '10:00', TIME '18:00', 30, DATE '2026-01-01')
+                """, corruptedDoctorId, foreignClinicId, date.getDayOfWeek().getValue());
+        try {
+            String token = login("9876500095");
+            UUID patientId = registerPatient(token, "Cross Tenant Patient");
+
+            // End-to-end booking against the corrupted doctor returns 409 (never a 500 FK violation)
+            Resp resp = post(APPOINTMENTS, Map.of(
+                    "patientId", patientId,
+                    "serviceId", CONSULTATION,
+                    "doctorId", corruptedDoctorId,
+                    "startsAt", at(date, 10, 0),
+                    "visitType", "first_visit"), token);
+            assertThat(resp.status()).isEqualTo(409);
+
+            // Even if SlotService somehow returned a slot referencing a foreign-org clinic (and RLS were bypassed),
+            // AppointmentService.insert rejects it with 409 Conflict instead of hitting appointments_organization_id_clinic_id_fkey.
+            UUID accountId = admin.queryForObject(
+                    "SELECT account_id FROM patients WHERE id = ?", UUID.class, patientId);
+            JdbcClient superuserJdbc = JdbcClient.create(admin);
+            ZonedDateTime slotStart = date.atTime(10, 0).atZone(IST);
+            ZonedDateTime slotEnd = slotStart.plusMinutes(30);
+            SlotService foreignSlotService = new SlotService(superuserJdbc, clock) {
+                @Override
+                public Optional<FreeSlot> findSlot(UUID serviceId, OffsetDateTime startsAt, UUID doctorId) {
+                    return Optional.of(new FreeSlot(slotStart, slotEnd, corruptedDoctorId,
+                            "Dr. Corrupted Clinic", foreignClinicId, null, 30, 50000));
+                }
+            };
+            AppointmentService directService = new AppointmentService(
+                    superuserJdbc, foreignSlotService, new CodeGenerator(superuserJdbc), clock);
+
+            TenantContext.set(new TenantContext.Tenant(ORG, SLUG, "BrightSmile Dental Care", IST, "BS", "P"));
+            try {
+                BookRequest req = new BookRequest(patientId, CONSULTATION, corruptedDoctorId,
+                        slotStart.toOffsetDateTime(), "first_visit", null);
+                assertThatThrownBy(() -> directService.book(accountId, req))
+                        .isInstanceOf(ApiException.class)
+                        .satisfies(ex -> {
+                            ApiException apiEx = (ApiException) ex;
+                            assertThat(apiEx.status()).isEqualTo(HttpStatus.CONFLICT);
+                            assertThat(apiEx.getMessage())
+                                    .isEqualTo("Slot clinic does not belong to this organization.");
+                        });
+            } finally {
+                TenantContext.clear();
+            }
+        } finally {
+            admin.update("DELETE FROM doctor_availability WHERE doctor_id = ?", corruptedDoctorId);
+            admin.update("DELETE FROM doctors WHERE id = ?", corruptedDoctorId);
+        }
     }
 
     private void insertPastVisit(UUID patient, LocalDate day, String code) {

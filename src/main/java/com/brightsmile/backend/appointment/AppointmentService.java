@@ -183,6 +183,15 @@ public class AppointmentService {
             throw ApiException.conflict("This patient already has a booking at that time");
         }
         TenantContext.Tenant tenant = TenantContext.require();
+        boolean clinicBelongsToOrg = jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM clinics WHERE id = :clinicId AND organization_id = :orgId)")
+                .param("clinicId", slot.clinicId())
+                .param("orgId", tenant.organizationId())
+                .query(Boolean.class)
+                .single();
+        if (!clinicBelongsToOrg) {
+            throw ApiException.conflict("Slot clinic does not belong to this organization.");
+        }
         String bookingCode = codes.next("booking", tenant.bookingPrefix());
         UUID id;
         try {

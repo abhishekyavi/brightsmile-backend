@@ -144,13 +144,14 @@ public class SlotService {
     }
 
     private List<Session> sessions(UUID serviceId, ServiceInfo service, LocalDate date, int weekday, UUID doctorId) {
+        UUID organizationId = TenantContext.require().organizationId();
         String sql = """
                 SELECT da.doctor_id, d.display_name, da.clinic_id, da.chair_id, da.starts_at, da.ends_at,
                        da.slot_minutes, COALESCE(ds.duration_minutes, :duration) AS duration_minutes,
                        COALESCE(ds.price_paise, :price) AS price_paise
                 FROM doctor_availability da
                 JOIN doctors d ON d.id = da.doctor_id AND d.is_active
-                JOIN clinics c ON c.id = da.clinic_id AND c.is_active
+                JOIN clinics c ON c.id = da.clinic_id AND c.is_active AND c.organization_id = :organizationId
                 LEFT JOIN chairs chr ON chr.id = da.chair_id
                 LEFT JOIN doctor_services ds ON ds.doctor_id = d.id AND ds.service_id = :serviceId
                 WHERE da.weekday = :weekday
@@ -163,6 +164,7 @@ public class SlotService {
                 ORDER BY CASE d.doctor_type WHEN 'owner' THEN 0 ELSE 1 END, d.display_name, da.starts_at
                 """;
         JdbcClient.StatementSpec spec = jdbc.sql(sql)
+                .param("organizationId", organizationId)
                 .param("duration", service.durationMinutes())
                 .param("price", service.pricePaise())
                 .param("serviceId", serviceId)
@@ -180,11 +182,16 @@ public class SlotService {
 
     /** Opening windows for the weekday, with touching or overlapping rows merged into one window. */
     private List<OpenHours> openHours(int weekday) {
+        UUID organizationId = TenantContext.require().organizationId();
         List<OpenHours> rows = jdbc.sql("""
-                SELECT clinic_id, opens_at, closes_at FROM clinic_hours WHERE weekday = :weekday
-                ORDER BY clinic_id, opens_at
+                SELECT ch.clinic_id, ch.opens_at, ch.closes_at
+                FROM clinic_hours ch
+                JOIN clinics c ON c.id = ch.clinic_id
+                WHERE ch.weekday = :weekday AND c.organization_id = :organizationId
+                ORDER BY ch.clinic_id, ch.opens_at
                 """)
                 .param("weekday", weekday)
+                .param("organizationId", organizationId)
                 .query((rs, n) -> new OpenHours(rs.getObject("clinic_id", UUID.class),
                         rs.getObject("opens_at", LocalTime.class), rs.getObject("closes_at", LocalTime.class)))
                 .list();
