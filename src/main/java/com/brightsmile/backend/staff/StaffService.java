@@ -20,6 +20,7 @@ import com.brightsmile.backend.staff.StaffDtos.RecentVisitRef;
 import com.brightsmile.backend.staff.StaffDtos.StaffAppointmentDetailView;
 import com.brightsmile.backend.staff.StaffDtos.StaffAppointmentView;
 import com.brightsmile.backend.staff.StaffDtos.StaffClinicDetail;
+import com.brightsmile.backend.staff.StaffDtos.StaffClinicLocationRef;
 import com.brightsmile.backend.staff.StaffDtos.StaffDoctorProfile;
 import com.brightsmile.backend.staff.StaffDtos.StaffDoctorRef;
 import com.brightsmile.backend.staff.StaffDtos.StaffMeResponse;
@@ -39,6 +40,7 @@ public class StaffService {
                    a.visit_type::text AS visit_type, a.source::text AS source, a.concern,
                    s.code AS service_code, s.name AS service_name, s.duration_minutes,
                    d.id AS doctor_id, d.display_name AS doctor_name,
+                   c.id AS clinic_id, c.name AS clinic_name, c.city AS clinic_city,
                    p.id AS patient_id, p.full_name AS patient_name, p.phone AS patient_phone,
                    p.gender::text AS patient_gender, p.date_of_birth AS patient_dob,
                    COALESCE(ARRAY(
@@ -49,6 +51,7 @@ public class StaffService {
             FROM appointments a
             JOIN services s ON s.id = a.service_id
             JOIN doctors d ON d.id = a.doctor_id
+            JOIN clinics c ON c.id = a.clinic_id
             JOIN patients p ON p.id = a.patient_id
             """;
 
@@ -174,7 +177,7 @@ public class StaffService {
         return new StaffAppointmentDetailView(
                 item.id(), item.bookingCode(), item.startsAt(), item.endsAt(), item.status(),
                 item.visitType(), item.source(), item.concern(), item.service(), item.doctor(),
-                item.patient(), item.isFirstVisit(), recentVisits);
+                item.patient(), item.clinic(), item.isFirstVisit(), recentVisits);
     }
 
     @Transactional
@@ -315,6 +318,10 @@ public class StaffService {
                         rs.getString("patient_gender"),
                         rs.getObject("patient_dob", LocalDate.class),
                         alerts),
+                new StaffClinicLocationRef(
+                        rs.getObject("clinic_id", UUID.class),
+                        rs.getString("clinic_name"),
+                        rs.getString("clinic_city")),
                 "first_visit".equals(visitType));
     }
 

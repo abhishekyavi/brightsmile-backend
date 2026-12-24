@@ -2,6 +2,8 @@ package com.brightsmile.backend.admin;
 
 import java.util.UUID;
 
+import com.brightsmile.backend.admin.AdminDtos.AddClinicLocationResponse;
+import com.brightsmile.backend.admin.AdminDtos.ClinicLocationInput;
 import com.brightsmile.backend.admin.AdminDtos.DeactivateDoctorResponse;
 import com.brightsmile.backend.admin.AdminDtos.OnboardClinicRequest;
 import com.brightsmile.backend.admin.AdminDtos.OnboardClinicResponse;
@@ -39,6 +41,15 @@ public class AdminController {
     @Operation(summary = "Onboard a new clinic (organization, location, hours, chairs, services, and optional owner doctor)")
     public OnboardClinicResponse onboardClinic(@Valid @RequestBody OnboardClinicRequest request) {
         return adminService.onboardClinic(request);
+    }
+
+    @PostMapping("/organizations/{organizationId}/locations")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Add an additional clinic branch location to an existing organization (requires multi_branch feature)")
+    public AddClinicLocationResponse addClinicLocation(
+            @PathVariable UUID organizationId,
+            @Valid @RequestBody ClinicLocationInput request) {
+        return adminService.addClinicLocation(organizationId, request);
     }
 
     @PostMapping("/doctors")

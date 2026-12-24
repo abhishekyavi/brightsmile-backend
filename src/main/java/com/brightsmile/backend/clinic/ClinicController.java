@@ -52,7 +52,8 @@ public class ClinicController {
     @Operation(summary = "Free start times for a service on a date, grouped Morning / Afternoon / Evening")
     public SlotsResponse slots(@PathVariable String slug, @RequestParam UUID serviceId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) UUID doctorId) {
-        return slotService.slots(serviceId, date, doctorId);
+            @RequestParam(required = false) UUID doctorId,
+            @RequestParam(required = false) UUID clinicId) {
+        return slotService.slots(serviceId, date, doctorId, clinicId);
     }
 }

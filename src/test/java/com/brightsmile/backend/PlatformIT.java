@@ -14,7 +14,7 @@ class PlatformIT extends IntegrationTestBase {
     @Test
     void migrationsApplyAndApiUsesNonOwnerRoleSoRowLevelSecurityApplies() {
         assertThat(admin.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history'", Integer.class))
-                .isEqualTo(28);
+                .isEqualTo(30);
         assertThat(admin.queryForObject("SELECT count(*) FROM information_schema.views WHERE table_schema = 'public'", Integer.class))
                 .isEqualTo(3);
         assertThat(appJdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("app_api");
