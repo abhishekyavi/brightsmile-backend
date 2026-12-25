@@ -15,7 +15,9 @@ import com.brightsmile.backend.staff.StaffDtos.StaffClinicRef;
 import com.brightsmile.backend.staff.StaffDtos.StaffLoginResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class StaffAuthService {
@@ -26,19 +28,22 @@ public class StaffAuthService {
     private final JwtService jwtService;
     private final OtpProvider otpProvider;
     private final Clock clock;
+    private final TransactionTemplate readOnlyTx;
 
-    public StaffAuthService(JdbcClient jdbc, JwtService jwtService, OtpProvider otpProvider, Clock clock) {
+    public StaffAuthService(JdbcClient jdbc, JwtService jwtService, OtpProvider otpProvider, Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.jwtService = jwtService;
         this.otpProvider = otpProvider;
         this.clock = clock;
+        this.readOnlyTx = new TransactionTemplate(transactionManager);
+        this.readOnlyTx.setReadOnly(true);
     }
 
-    @Transactional(readOnly = true)
     public OtpRequestResponse requestOtp(String rawPhone) {
         TenantContext.Tenant tenant = TenantContext.require();
         String phone = PhoneNumbers.normalize(rawPhone);
-        boolean isMember = jdbc.sql("""
+        boolean isMember = Boolean.TRUE.equals(readOnlyTx.execute(status -> jdbc.sql("""
                 SELECT EXISTS (
                     SELECT 1 FROM staff_users su
                     JOIN memberships m ON m.staff_user_id = su.id AND m.organization_id = :org
@@ -48,7 +53,7 @@ public class StaffAuthService {
                 .param("org", tenant.organizationId())
                 .param("phone", phone)
                 .query(Boolean.class)
-                .single();
+                .single()));
         if (!isMember) {
             return otpProvider.noopResponse(phone);
         }
