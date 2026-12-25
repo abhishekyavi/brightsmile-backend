@@ -39,7 +39,8 @@ app:
   jwt:
     secret: ${JWT_SECRET}
   otp:
-    # No fixed/dev OTP code in production; real SMS provider must be wired up.
+    # Real SMS OTP via Twilio Verify in production.
+    provider: ${OTP_PROVIDER:twilio}
     fixed-code: ""
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS}
