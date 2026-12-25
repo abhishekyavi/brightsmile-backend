@@ -6,7 +6,7 @@
 ### DO NOT commit your real admin key.
 ### ============================================================
 
-@baseUrl = https://brightsmile-backend-dev-hcukrrtmuq-el.a.run.app
+@baseUrl = https://brightsmile-backend-dev-674105999007.asia-south1.run.app
 @adminKey = <YOUR_DEV_ADMIN_API_KEY>
 # Matches clinicbook/lib/main_drsharma.dart on DEV (unseeded). Change if running against local demo seed.
 @slug = dr-sharma
