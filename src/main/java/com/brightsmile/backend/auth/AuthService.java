@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.brightsmile.backend.auth.AuthDtos.OtpRequestResponse;
 import com.brightsmile.backend.auth.AuthDtos.TokenResponse;
+import com.brightsmile.backend.common.config.AppProperties;
 import com.brightsmile.backend.common.security.JwtService;
 import com.brightsmile.backend.common.web.ApiException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,11 +22,22 @@ public class AuthService {
     private final OtpProvider otpProvider;
     private final Clock clock;
 
-    public AuthService(JdbcClient jdbc, JwtService jwtService, OtpProvider otpProvider, Clock clock) {
+    public AuthService(JdbcClient jdbc, JwtService jwtService, OtpProvider otpProvider,
+            AppProperties properties, Clock clock) {
         this.jdbc = jdbc;
         this.jwtService = jwtService;
-        this.otpProvider = otpProvider;
+        this.otpProvider = wrapWithReviewAccount(otpProvider, properties);
         this.clock = clock;
+    }
+
+    private static OtpProvider wrapWithReviewAccount(OtpProvider delegate, AppProperties properties) {
+        AppProperties.Otp otp = properties == null ? null : properties.otp();
+        AppProperties.Otp.Review review = otp == null ? null : otp.review();
+        if (review != null && review.phone() != null && !review.phone().isBlank()
+                && review.code() != null && !review.code().isBlank()) {
+            return new ReviewAccountOtpProvider(delegate, review.phone(), review.code());
+        }
+        return delegate;
     }
 
     public OtpRequestResponse requestOtp(String rawPhone) {
