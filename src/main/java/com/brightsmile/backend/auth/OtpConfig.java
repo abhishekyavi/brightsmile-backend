@@ -11,22 +11,14 @@ public class OtpConfig {
     OtpProvider otpProvider(AppProperties properties) {
         AppProperties.Otp otp = properties.otp();
         String provider = otp == null || otp.provider() == null ? "fixed" : otp.provider().trim().toLowerCase();
-        OtpProvider base;
         if ("twilio".equals(provider)) {
             AppProperties.Otp.Twilio twilio = otp.twilio();
-            base = new TwilioVerifyOtpProvider(
+            return new TwilioVerifyOtpProvider(
                     twilio == null ? null : twilio.apiKeySid(),
                     twilio == null ? null : twilio.apiKeySecret(),
                     twilio == null ? null : twilio.verifyServiceSid(),
                     twilio == null ? null : twilio.baseUrl());
-        } else {
-            base = new FixedCodeOtpProvider(otp == null ? null : otp.fixedCode());
         }
-        AppProperties.Otp.Review review = otp == null ? null : otp.review();
-        if (review != null && review.phone() != null && !review.phone().isBlank()
-                && review.code() != null && !review.code().isBlank()) {
-            return new ReviewAccountOtpProvider(base, review.phone(), review.code());
-        }
-        return base;
+        return new FixedCodeOtpProvider(otp == null ? null : otp.fixedCode());
     }
 }
