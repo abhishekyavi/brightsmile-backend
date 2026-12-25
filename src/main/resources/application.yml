@@ -22,8 +22,15 @@ app:
   jwt:
     ttl-minutes: 10080
   otp:
-    # Development only: when set, this code is accepted for every phone and no SMS is sent.
+    # "fixed" (local/tests) or "twilio" (Twilio Verify SMS).
+    provider: ${OTP_PROVIDER:fixed}
+    # Development only: when provider=fixed, this code is accepted for every phone and no SMS is sent.
     fixed-code: ""
+    twilio:
+      api-key-sid: ${TWILIO_API_KEY_SID:}
+      api-key-secret: ${TWILIO_API_KEY_SECRET:}
+      verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
+      base-url: https://verify.twilio.com
   cors:
     # The Flutter web app runs on a random localhost port during development.
     allowed-origin-patterns:

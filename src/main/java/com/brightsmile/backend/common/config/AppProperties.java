@@ -10,7 +10,9 @@ public record AppProperties(Jwt jwt, Otp otp, Cors cors, Admin admin) {
     public record Jwt(String secret, long ttlMinutes) {
     }
 
-    public record Otp(String fixedCode) {
+    public record Otp(String provider, String fixedCode, Twilio twilio) {
+        public record Twilio(String apiKeySid, String apiKeySecret, String verifyServiceSid, String baseUrl) {
+        }
     }
 
     /** Browser origins allowed to call the API, e.g. the Flutter web app on http://localhost:<any port>. */
