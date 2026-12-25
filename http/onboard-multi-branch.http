@@ -8,6 +8,7 @@
 
 @baseUrl = https://brightsmile-backend-dev-hcukrrtmuq-el.a.run.app
 @adminKey = <YOUR_DEV_ADMIN_API_KEY>
+# Matches clinicbook/lib/main_drsharma.dart on DEV (unseeded). Change if running against local demo seed.
 @slug = dr-sharma
 @testDate = 2026-12-28
 
@@ -144,14 +145,16 @@ Content-Type: application/json
   "chairs": ["Chair 1"]
 }
 
+### Capture Branch 2 ID from Step 4 (or paste UUID manually when revisiting later)
 @branch2Id = {{addBranch2.response.body.clinicId}}
 
 ### ============================================================
 ### MANUAL DB STEP B (Cloud SQL Studio -> brightsmile_dev):
-### Add doctor's overlapping Mon-Sat 09:00-13:00 availability at Branch 2:
+### Add doctor's afternoon Mon-Sat 15:00-19:00 availability at Branch 2
+### (non-overlapping with Branch 1's 09:00-13:00 per no_doctor_session_overlap):
 ###
-###   INSERT INTO doctor_availability (organization_id, doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes)
-###   SELECT '<orgId>', '<doctor.doctorId>', '<branch2Id>', '<branch2 chairId>', d, '09:00', '13:00', 30
+###   INSERT INTO doctor_availability (doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes)
+###   SELECT '<doctor.doctorId>', '<branch2Id>', '<branch2 chairId>', d, '15:00', '19:00', 30
 ###   FROM generate_series(1, 6) AS d;
 ### ============================================================
 
@@ -162,7 +165,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/clinics/{{slug}}
 
 ### ------------------------------------------------------------
-### STEP 6: Verify slots across ALL branches (same-time slots appear for both)
+### STEP 6: Verify slots across ALL branches (morning Ashok Nagar + afternoon Indiranagar)
 ### Expected: 200 OK — each slot includes clinicId + clinicName
 ### ------------------------------------------------------------
 GET {{baseUrl}}/api/clinics/{{slug}}/slots?serviceId={{serviceId}}&date={{testDate}}
