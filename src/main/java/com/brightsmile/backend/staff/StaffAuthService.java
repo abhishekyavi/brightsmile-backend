@@ -34,9 +34,24 @@ public class StaffAuthService {
         this.clock = clock;
     }
 
+    @Transactional(readOnly = true)
     public OtpRequestResponse requestOtp(String rawPhone) {
-        TenantContext.require();
+        TenantContext.Tenant tenant = TenantContext.require();
         String phone = PhoneNumbers.normalize(rawPhone);
+        boolean isMember = jdbc.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM staff_users su
+                    JOIN memberships m ON m.staff_user_id = su.id AND m.organization_id = :org
+                    WHERE su.phone = :phone AND su.is_active = TRUE
+                )
+                """)
+                .param("org", tenant.organizationId())
+                .param("phone", phone)
+                .query(Boolean.class)
+                .single();
+        if (!isMember) {
+            return otpProvider.noopResponse(phone);
+        }
         return otpProvider.sendOtp(phone);
     }
 

@@ -6,5 +6,7 @@ public interface OtpProvider {
 
     OtpRequestResponse sendOtp(String normalizedPhone);
 
+    OtpRequestResponse noopResponse(String normalizedPhone);
+
     boolean verifyOtp(String normalizedPhone, String otp);
 }

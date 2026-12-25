@@ -61,7 +61,7 @@ public class TwilioVerifyOtpProvider implements OtpProvider {
                     .retrieve()
                     .toBodilessEntity();
             log.info("Twilio Verify OTP sent to {}", FixedCodeOtpProvider.mask(normalizedPhone));
-            return new OtpRequestResponse(normalizedPhone, "OTP sent via SMS.", TWILIO_TTL_SECONDS, false);
+            return noopResponse(normalizedPhone);
         } catch (RestClientResponseException ex) {
             int code = ex.getStatusCode().value();
             log.warn("Twilio Verify sendOtp failed for {} with HTTP {}", FixedCodeOtpProvider.mask(normalizedPhone), code);
@@ -78,6 +78,12 @@ public class TwilioVerifyOtpProvider implements OtpProvider {
                     FixedCodeOtpProvider.mask(normalizedPhone), ex.getMessage());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Unable to send OTP right now. Please try again.");
         }
+    }
+
+    @Override
+    public OtpRequestResponse noopResponse(String normalizedPhone) {
+        requireConfigured();
+        return new OtpRequestResponse(normalizedPhone, "OTP sent via SMS.", TWILIO_TTL_SECONDS, false);
     }
 
     @Override

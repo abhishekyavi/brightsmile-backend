@@ -24,6 +24,12 @@ public class FixedCodeOtpProvider implements OtpProvider {
         requireConfigured();
         log.info("OTP requested for {}: development mode, no SMS sent, the fixed code is accepted",
                 mask(normalizedPhone));
+        return noopResponse(normalizedPhone);
+    }
+
+    @Override
+    public OtpRequestResponse noopResponse(String normalizedPhone) {
+        requireConfigured();
         return new OtpRequestResponse(normalizedPhone, "Development mode: no SMS is sent. Use the fixed test code.",
                 300, true);
     }
