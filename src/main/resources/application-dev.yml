@@ -32,7 +32,8 @@ app:
   jwt:
     secret: ${JWT_SECRET}
   otp:
-    # Fixed OTP code allowed in DEV only, for easy manual/Flutter testing without a real SMS provider.
+    # Uses Twilio Verify in DEV by default; override OTP_PROVIDER=fixed to fall back to the fixed test code.
+    provider: ${OTP_PROVIDER:twilio}
     fixed-code: ${OTP_FIXED_CODE:123456}
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS}

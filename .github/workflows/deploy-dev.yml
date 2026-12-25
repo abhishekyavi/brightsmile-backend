@@ -126,6 +126,9 @@ jobs:
             JWT_SECRET=DEV_JWT_SECRET:latest
             CORS_ALLOWED_ORIGIN_PATTERNS=DEV_CORS_ALLOWED_ORIGIN_PATTERNS:latest
             ADMIN_API_KEY=DEV_ADMIN_API_KEY:latest
+            TWILIO_API_KEY_SID=DEV_TWILIO_API_KEY_SID:latest
+            TWILIO_API_KEY_SECRET=DEV_TWILIO_API_KEY_SECRET:latest
+            TWILIO_VERIFY_SERVICE_SID=DEV_TWILIO_VERIFY_SERVICE_SID:latest
 
       - name: Show deployed Cloud Run URL
         run: echo "Deployed DEV to ${{ steps.deploy.outputs.url }}"
