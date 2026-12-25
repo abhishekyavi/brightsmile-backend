@@ -110,6 +110,13 @@ public abstract class IntegrationTestBase {
         return spec.exchange((req, res) -> new Resp(res.getStatusCode().value(), body(res.bodyTo(JsonNode.class))));
     }
 
+    protected Resp delete(String path, String token) {
+        return http.delete().uri(path)
+                .headers(h -> auth(h, token))
+                .exchange((req, res) -> new Resp(res.getStatusCode().value(),
+                        res.getStatusCode().value() == 204 ? null : body(res.bodyTo(JsonNode.class))));
+    }
+
     private static JsonNode body(JsonNode node) {
         return node;
     }

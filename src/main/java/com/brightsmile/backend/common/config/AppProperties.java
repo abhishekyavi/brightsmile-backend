@@ -10,8 +10,11 @@ public record AppProperties(Jwt jwt, Otp otp, Cors cors, Admin admin) {
     public record Jwt(String secret, long ttlMinutes) {
     }
 
-    public record Otp(String provider, String fixedCode, Twilio twilio) {
+    public record Otp(String provider, String fixedCode, Twilio twilio, Review review) {
         public record Twilio(String apiKeySid, String apiKeySecret, String verifyServiceSid, String baseUrl) {
+        }
+
+        public record Review(String phone, String code) {
         }
     }
 
