@@ -1,0 +1,190 @@
+### ============================================================
+### Multi-Branch Onboarding & Premium Feature E2E Template
+### (VS Code REST Client — example: Dr. Rohit Sharma / dr-sharma)
+###
+### Replace <YOUR_DEV_ADMIN_API_KEY> locally before sending, and
+### DO NOT commit your real admin key.
+### ============================================================
+
+@baseUrl = https://brightsmile-backend-dev-674105999007.asia-south1.run.app
+@adminKey = <YOUR_DEV_ADMIN_API_KEY>
+# Matches clinicbook/lib/main_drsharma.dart on DEV (unseeded). Change if running against local demo seed.
+@slug = dr-sharma
+@testDate = 2026-12-28
+
+### ------------------------------------------------------------
+### STEP 1: Onboard new clinic + Branch 1 (Ashok Nagar) + Owner Doctor
+### Expected: 201 Created (note organizationId, doctor.doctorId, services[0].id)
+### ------------------------------------------------------------
+# @name onboardClinic
+POST {{baseUrl}}/api/admin/clinics
+X-Admin-Key: {{adminKey}}
+Content-Type: application/json
+
+{
+  "slug": "{{slug}}",
+  "name": "Sharma Dental Care",
+  "appName": "Sharma Dental",
+  "bookingPrefix": "SD",
+  "patientPrefix": "SDP",
+  "primaryColor": "#00897B",
+  "timezone": "Asia/Kolkata",
+  "currency": "INR",
+  "clinic": {
+    "name": "Sharma Dental Care — Ashok Nagar",
+    "addressLine": "14 Residency Road, Ashok Nagar",
+    "city": "Bengaluru",
+    "pincode": "560025",
+    "phone": "+919900000011",
+    "hours": [
+      { "weekday": 1, "opensAt": "09:00", "closesAt": "20:00" },
+      { "weekday": 2, "opensAt": "09:00", "closesAt": "20:00" },
+      { "weekday": 3, "opensAt": "09:00", "closesAt": "20:00" },
+      { "weekday": 4, "opensAt": "09:00", "closesAt": "20:00" },
+      { "weekday": 5, "opensAt": "09:00", "closesAt": "20:00" },
+      { "weekday": 6, "opensAt": "09:00", "closesAt": "20:00" }
+    ],
+    "chairs": ["Chair 1"]
+  },
+  "services": [
+    { "code": "consultation", "name": "Consultation & Check-up", "category": "general", "durationMinutes": 30, "pricePaise": 50000, "sortOrder": 1 },
+    { "code": "cleaning",     "name": "Scaling & Polishing",     "category": "general", "durationMinutes": 30, "pricePaise": 120000, "sortOrder": 2 },
+    { "code": "whitening",    "name": "Teeth Whitening",         "category": "cosmetic", "durationMinutes": 45, "pricePaise": 600000, "sortOrder": 3 },
+    { "code": "fillings",     "name": "Tooth-Coloured Fillings", "category": "restorative", "durationMinutes": 30, "pricePaise": 150000, "sortOrder": 4 },
+    { "code": "root-canal",   "name": "Root Canal Treatment",    "category": "restorative", "durationMinutes": 60, "pricePaise": 450000, "sortOrder": 5 },
+    { "code": "braces",       "name": "Braces & Clear Aligners", "category": "orthodontics", "durationMinutes": 45, "pricePaise": 3500000, "sortOrder": 6 },
+    { "code": "implants",     "name": "Dental Implants",         "category": "surgical", "durationMinutes": 60, "pricePaise": 2500000, "sortOrder": 7 },
+    { "code": "crowns",       "name": "Crowns & Bridges",        "category": "restorative", "durationMinutes": 45, "pricePaise": 500000, "sortOrder": 8 },
+    { "code": "extraction",   "name": "Tooth Extraction",        "category": "surgical", "durationMinutes": 30, "pricePaise": 150000, "sortOrder": 9 },
+    { "code": "kids",         "name": "Kids Dentistry",          "category": "pediatric", "durationMinutes": 30, "pricePaise": 80000, "sortOrder": 10 }
+  ],
+  "ownerDoctor": {
+    "displayName": "Dr. Rohit Sharma",
+    "phone": "+919900000011",
+    "qualifications": "BDS, MDS (Orthodontics)",
+    "specialty": "Dentist & Orthodontist",
+    "experienceYears": 15,
+    "availability": [
+      { "weekday": 1, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 },
+      { "weekday": 2, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 },
+      { "weekday": 3, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 },
+      { "weekday": 4, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 },
+      { "weekday": 5, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 },
+      { "weekday": 6, "startsAt": "09:00", "endsAt": "13:00", "slotMinutes": 30 }
+    ]
+  }
+}
+
+### Capture IDs from Step 1 (or paste UUIDs manually when revisiting later)
+@orgId = {{onboardClinic.response.body.organizationId}}
+@serviceId = {{onboardClinic.response.body.services[0].id}}
+
+### ------------------------------------------------------------
+### STEP 2: Verify single-branch clinic info (flag OFF)
+### Expected: 200 OK — locations[] has 1 item (Ashok Nagar)
+### ------------------------------------------------------------
+GET {{baseUrl}}/api/clinics/{{slug}}
+
+### ------------------------------------------------------------
+### STEP 3: Try adding Branch 2 BEFORE enabling multi_branch
+### Expected: 403 Forbidden — "Multi-branch is a premium feature."
+### ------------------------------------------------------------
+POST {{baseUrl}}/api/admin/organizations/{{orgId}}/locations
+X-Admin-Key: {{adminKey}}
+Content-Type: application/json
+
+{
+  "name": "Sharma Dental Care — Indiranagar",
+  "addressLine": "100 Feet Road, Indiranagar",
+  "city": "Bengaluru",
+  "pincode": "560038",
+  "phone": "+919900000012",
+  "hours": [
+    { "weekday": 1, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 2, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 3, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 4, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 5, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 6, "opensAt": "09:00", "closesAt": "20:00" }
+  ],
+  "chairs": ["Chair 1"]
+}
+
+### ============================================================
+### MANUAL DB STEP A (Cloud SQL Studio -> brightsmile_dev):
+### Enable multi_branch for this org (no redeploy):
+###
+###   INSERT INTO organization_features (organization_id, feature_key, enabled)
+###   VALUES ('<orgId>', 'multi_branch', true)
+###   ON CONFLICT (organization_id, feature_key) DO UPDATE SET enabled = true;
+### ============================================================
+
+### ------------------------------------------------------------
+### STEP 4: Re-run Add Branch 2 AFTER enabling multi_branch
+### Expected: 201 Created (note clinicId and chairs[0].id)
+### ------------------------------------------------------------
+# @name addBranch2
+POST {{baseUrl}}/api/admin/organizations/{{orgId}}/locations
+X-Admin-Key: {{adminKey}}
+Content-Type: application/json
+
+{
+  "name": "Sharma Dental Care — Indiranagar",
+  "addressLine": "100 Feet Road, Indiranagar",
+  "city": "Bengaluru",
+  "pincode": "560038",
+  "phone": "+919900000012",
+  "hours": [
+    { "weekday": 1, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 2, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 3, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 4, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 5, "opensAt": "09:00", "closesAt": "20:00" },
+    { "weekday": 6, "opensAt": "09:00", "closesAt": "20:00" }
+  ],
+  "chairs": ["Chair 1"]
+}
+
+### Capture Branch 2 ID from Step 4 (or paste UUID manually when revisiting later)
+@branch2Id = {{addBranch2.response.body.clinicId}}
+
+### ============================================================
+### MANUAL DB STEP B (Cloud SQL Studio -> brightsmile_dev):
+### Add doctor's afternoon Mon-Sat 15:00-19:00 availability at Branch 2
+### (non-overlapping with Branch 1's 09:00-13:00 per no_doctor_session_overlap):
+###
+###   INSERT INTO doctor_availability (doctor_id, clinic_id, chair_id, weekday, starts_at, ends_at, slot_minutes)
+###   SELECT '<doctor.doctorId>', '<branch2Id>', '<branch2 chairId>', d, '15:00', '19:00', 30
+###   FROM generate_series(1, 6) AS d;
+### ============================================================
+
+### ------------------------------------------------------------
+### STEP 5: Verify clinic now returns BOTH branches
+### Expected: 200 OK — locations[] has 2 items (Ashok Nagar + Indiranagar)
+### ------------------------------------------------------------
+GET {{baseUrl}}/api/clinics/{{slug}}
+
+### ------------------------------------------------------------
+### STEP 6: Verify slots across ALL branches (morning Ashok Nagar + afternoon Indiranagar)
+### Expected: 200 OK — each slot includes clinicId + clinicName
+### ------------------------------------------------------------
+GET {{baseUrl}}/api/clinics/{{slug}}/slots?serviceId={{serviceId}}&date={{testDate}}
+
+### ------------------------------------------------------------
+### STEP 7: Verify slots filtered to Branch 2 (Indiranagar) only
+### Expected: 200 OK — only Indiranagar slots returned
+### ------------------------------------------------------------
+GET {{baseUrl}}/api/clinics/{{slug}}/slots?serviceId={{serviceId}}&date={{testDate}}&clinicId={{branch2Id}}
+
+### ============================================================
+### MANUAL DB STEP C (Downgrade & Re-enable check):
+### Disable:
+###   UPDATE organization_features SET enabled = false
+###   WHERE organization_id = '<orgId>' AND feature_key = 'multi_branch';
+### -> Re-run STEP 5: only Ashok Nagar returns; existing bookings stay intact.
+###
+### Re-enable:
+###   UPDATE organization_features SET enabled = true
+###   WHERE organization_id = '<orgId>' AND feature_key = 'multi_branch';
+### -> Re-run STEP 5 & STEP 7: Indiranagar + slots immediately reappear.
+### ============================================================
